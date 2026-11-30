@@ -45,14 +45,22 @@ export interface SessionStats {
 export interface CitationSource {
   index: number
   documentId: string
+  evidenceId?: string
+  chunkId?: string
   fileName: string
   pageNumber?: number
+  pageIndex?: number
+  crop?: [number, number, number, number] | null
+  previewUrl?: string
+  sourceDigest?: string
+  assetType?: 'text' | 'table' | 'diagram_image'
   score?: number
   snippet: string
 }
 
 export interface ChatMessage {
   id: string
+  backendMessageId?: string
   role: 'user' | 'assistant'
   content: string
   reasoning?: string

@@ -28,8 +28,10 @@ import type {
 } from '@/types/project'
 
 import { useAuthStore } from '@/store/useAuthStore'
+import { createStreamCompletion } from './streamCompletion'
 
 export interface StreamCallbacks {
+  onMessageCreated?: (messageId: string) => void
   onThinkingChunk?: (chunk: string) => void
   onThinkingDone?: () => void
   onContentChunk?: (chunk: string) => void
@@ -576,6 +578,63 @@ export const ingestionApi = {
   },
 }
 
+export class SourcePreviewRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = 'SourcePreviewRequestError'
+  }
+}
+
+export const sourcePreviewApi = {
+  async getPage(citation: CitationSource, signal?: AbortSignal): Promise<Blob> {
+    const pageIndex = citation.pageIndex ?? (citation.pageNumber ? citation.pageNumber - 1 : -1)
+    if (
+      !citation.documentId ||
+      !/^[0-9a-f]{64}$/.test(citation.sourceDigest || '') ||
+      !Number.isInteger(pageIndex) ||
+      pageIndex < 0 ||
+      (citation.pageNumber !== undefined && citation.pageNumber !== pageIndex + 1)
+    ) {
+      throw new SourcePreviewRequestError('Citation không có locator trang hợp lệ.', 400)
+    }
+
+    const params = new URLSearchParams({
+      source_digest: citation.sourceDigest!,
+      dpi: '144',
+    })
+    if (citation.crop) {
+      if (
+        citation.crop.length !== 4 ||
+        citation.crop.some((coordinate) => !Number.isFinite(coordinate)) ||
+        !(0 <= citation.crop[0] && citation.crop[0] < citation.crop[2] && citation.crop[2] <= 1) ||
+        !(0 <= citation.crop[1] && citation.crop[1] < citation.crop[3] && citation.crop[3] <= 1)
+      ) {
+        throw new SourcePreviewRequestError('Citation có vùng xem trước không hợp lệ.', 400)
+      }
+      params.set('crop', citation.crop.join(','))
+    }
+
+    const response = await fetchWithAuth(
+      `/source-preview/documents/${encodeURIComponent(citation.documentId)}/pages/${pageIndex}?${params}`,
+      { method: 'GET', signal },
+    )
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      const message = extractApiErrorMessage(errorData, 'Không thể tải trang tài liệu.')
+      throw new SourcePreviewRequestError(message, response.status)
+    }
+
+    const mimeType = response.headers.get('content-type')?.split(';', 1)[0].trim()
+    if (mimeType !== 'image/png' && mimeType !== 'image/jpeg') {
+      throw new SourcePreviewRequestError('Máy chủ trả về định dạng xem trước không được hỗ trợ.', 502)
+    }
+    return response.blob()
+  },
+}
+
 
 // -------------------------------------------------------------
 // Chat Sessions & Messages API
@@ -672,10 +731,23 @@ export async function streamChatMessage(
   modelId: string,
   callbacks: StreamCallbacks,
   signal?: AbortSignal,
-  sessionId?: string
+  sessionId?: string,
+  parentId?: string,
 ): Promise<void> {
+  const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
-    return runMockStreamingEngine(messages, modelId, callbacks, signal)
+    return runMockStreamingEngine(
+      messages,
+      modelId,
+      {
+        ...callbacks,
+        onDone: (...args) => {
+          completion.messageDone(...args)
+          completion.finish(signal?.aborted ? 'abort' : 'eof')
+        },
+      },
+      signal,
+    )
   }
 
   try {
@@ -705,6 +777,7 @@ export async function streamChatMessage(
       body: JSON.stringify({
         session_id: targetSessionId,
         message: lastUserMessage,
+        ...(parentId ? { parent_id: parentId } : {}),
         client_request_id: `req-${Date.now()}`,
       }),
       signal,
@@ -729,19 +802,25 @@ export async function streamChatMessage(
     let inThinkTag = false
     let currentEventName = ''
     let currentDataStr = ''
+    let streamFailed = false
 
     const processSseFrame = (eventName: string, dataStr: string) => {
       if (!dataStr) return
       if (dataStr === '[DONE]') {
-        callbacks.onDone?.()
         return
       }
 
       try {
         const data = JSON.parse(dataStr)
 
+        if (eventName === 'message.created' && typeof data.message_id === 'string') {
+          callbacks.onMessageCreated?.(data.message_id)
+          return
+        }
+
         // 1. Error Event
         if (eventName === 'error' || data.event === 'error' || data.code === 'agent_failure' || data.code === 'cancelled') {
+          streamFailed = true
           callbacks.onError?.(new Error(data.message || data.code || 'Lỗi xử lý từ hệ thống'))
           return
         }
@@ -852,6 +931,9 @@ export async function streamChatMessage(
 
         // 9. Completion Event: message.done
         if (eventName === 'message.done' || data.event === 'message.done' || (data.content && data.citations !== undefined)) {
+          if (typeof data.message_id === 'string') {
+            callbacks.onMessageCreated?.(data.message_id)
+          }
           callbacks.onThinkingDone?.()
           
           const stats: MessageStats = {
@@ -864,15 +946,24 @@ export async function streamChatMessage(
 
           const rawCitations = data.citations || []
           const mappedCitations: CitationSource[] = rawCitations.map((c: any, idx: number) => ({
-            index: idx + 1,
+            index: Number.isInteger(c.evidence_index) && c.evidence_index > 0
+              ? c.evidence_index
+              : idx + 1,
             documentId: c.document_id || c.id || '',
+            evidenceId: c.evidence_id,
+            chunkId: c.chunk_id,
             fileName: c.title || c.file_name || `Nguồn [${idx + 1}]`,
             pageNumber: c.page_number || c.metadata?.page_number,
+            pageIndex: c.page_index ?? c.metadata?.page_index,
+            crop: c.crop ?? c.metadata?.crop ?? null,
+            previewUrl: c.preview_url,
+            sourceDigest: c.source_digest || c.metadata?.source_digest,
+            assetType: c.asset_type || c.metadata?.asset_type,
             score: c.score,
             snippet: c.content || c.snippet || '',
           }))
 
-          callbacks.onDone?.(stats, mappedCitations, data.content)
+          completion.messageDone(stats, mappedCitations, data.content)
           return
         }
 
@@ -922,7 +1013,7 @@ export async function streamChatMessage(
       processSseFrame(currentEventName, currentDataStr)
     }
 
-    callbacks.onDone?.()
+    completion.finish(signal?.aborted ? 'abort' : streamFailed ? 'error' : 'eof')
   } catch (error: any) {
     if (signal?.aborted) return
     callbacks.onError?.(error instanceof Error ? error : new Error(String(error)))

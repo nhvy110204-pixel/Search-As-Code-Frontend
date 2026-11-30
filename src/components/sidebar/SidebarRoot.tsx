@@ -129,19 +129,7 @@ export function SidebarRoot({
       {/* 5. Foot Area (Settings Old/New & User Profile) */}
       <div className={css.footArea}>
         <div className={css.settingsRow}>
-          <Tooltip label="Cài đặt" delayMs={400} disabled={wide}>
-            <button
-              type="button"
-              className={css.navItem}
-              aria-label="Cài đặt"
-              onClick={() => openSettings('general')}
-            >
-              <span className={css.navIconSlot}>
-                <IconSettingsOutline16 size={17} />
-              </span>
-              {wide && <span className={css.navLabel}>Cài đặt</span>}
-            </button>
-          </Tooltip>
+          
         </div>
 
         <SidebarUserControl wide={wide} />

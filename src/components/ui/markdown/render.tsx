@@ -127,6 +127,11 @@ export interface MarkdownRenderContext {
   readonly fileMentions: MarkdownFileMentions | undefined
   /** Inside an anchor's children: interactive mentions must not nest there. */
   readonly inLink?: boolean
+  /** Valid citation marker numbers and their click action. */
+  readonly citationMarkers?: {
+    readonly indexes: ReadonlySet<number>
+    readonly onOpen: (index: number) => void
+  }
   /** Reference targets visible to this pass. */
   readonly targets: ReferenceTargets
   /** Footnote identifiers in first-reference order; a footnote's number is its 1-based index here. */
@@ -205,7 +210,7 @@ function renderChildren(
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
-      return node.value
+      return renderCitationMarkers(node.value, key, context)
     case 'paragraph':
       return <p key={key}>{renderChildren(node.children, context)}</p>
     case 'heading':
@@ -295,6 +300,36 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       // grammar contributions) render nothing.
       return null
   }
+}
+
+function renderCitationMarkers(value: string, key: Key, context: MarkdownRenderContext): ReactNode {
+  const markers = context.citationMarkers
+  if (!markers || context.inLink) return value
+
+  const parts: ReactNode[] = []
+  const markerPattern = /\[(\d+)\]/g
+  let cursor = 0
+  for (const match of value.matchAll(markerPattern)) {
+    const index = Number(match[1])
+    const start = match.index
+    if (!markers.indexes.has(index)) continue
+    if (start > cursor) parts.push(value.slice(cursor, start))
+    parts.push(
+      <button
+        key={`${String(key)}-citation-${start}`}
+        type="button"
+        className={css.citationMarker}
+        aria-label={`Mở nguồn trích dẫn ${index}`}
+        onClick={() => markers.onOpen(index)}
+      >
+        {match[0]}
+      </button>,
+    )
+    cursor = start + match[0].length
+  }
+  if (cursor === 0) return value
+  if (cursor < value.length) parts.push(value.slice(cursor))
+  return <Fragment key={key}>{parts}</Fragment>
 }
 
 function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): ReactNode {

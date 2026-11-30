@@ -9,6 +9,32 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.citationMarker {
+  display: inline;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--dsw-alias-brand-subtle);
+  color: var(--dsw-alias-brand-primary);
+  font: inherit;
+  font-size: 0.82em;
+  font-weight: 650;
+  line-height: inherit;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+
+.citationMarker:hover,
+.citationMarker:focus-visible {
+  background: rgba(8, 120, 249, 0.18);
+  outline: none;
+}
+
+.citationMarker:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
+}
+
 .markdown strong {
   font-weight: 600;
 }

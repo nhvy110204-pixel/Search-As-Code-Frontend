@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ChatMessage, ToolStep, CitationSource } from '@/types/chat'
 import { ReasoningRow } from './ReasoningRow'
 import { AssistantMarkdown } from '@/components/chat/AssistantMarkdown'
 import {
   TerminalBlock, DiffBlock, ReadBlock, SearchBlock, WebBlock, DisclosureRow,
-  IconCodeOutline16, IconBrowseOutline16, Tooltip
+  IconCodeOutline16
 } from '@/components/ui'
 import { MessageFeedbackActions } from '@/components/feedback/MessageFeedbackActions'
 import { ProducedFiles } from '@/components/deliverables/ProducedFiles'
@@ -12,6 +12,7 @@ import { MessageImage } from '@/components/attachment/MessageImage'
 import { MessageIconActions } from '@/components/chat/MessageIconActions'
 import { StatsLine } from '@/components/chat/StatsLine'
 import { DocumentPreviewModal } from '@/components/projects/DocumentPreviewModal'
+import { CitationEvidenceList, CitationPreviewModal } from './CitationEvidence'
 import css from './MessageItem.module.css'
 
 export interface MessageItemProps {
@@ -94,11 +95,50 @@ export function MessageItem({
   const isUser = message.role === 'user'
   const [feedback, setFeedback] = useState<'like' | 'dislike' | null>(message.feedback || null)
   const [previewDocId, setPreviewDocId] = useState<string | null>(null)
+  const [previewEvidenceIndex, setPreviewEvidenceIndex] = useState<number | null>(null)
+  const previewableCitations = useMemo(
+    () => (message.citations || []).filter((citation) =>
+      Boolean(
+        citation.documentId &&
+        citation.previewUrl?.startsWith('/api/v1/source-preview/documents/') &&
+        /^[0-9a-f]{64}$/.test(citation.sourceDigest || '') &&
+        Number.isInteger(citation.pageIndex ?? (citation.pageNumber ? citation.pageNumber - 1 : undefined)),
+      ),
+    ),
+    [message.citations],
+  )
+  const activePreviewCitation = previewableCitations.find(
+    (citation) => citation.index === previewEvidenceIndex,
+  ) || null
+  const activePreviewPosition = activePreviewCitation
+    ? previewableCitations.indexOf(activePreviewCitation)
+    : -1
 
   const handleFeedback = (val: 'like' | 'dislike' | null) => {
     setFeedback(val)
     onFeedback?.(val)
   }
+
+  const handleOpenCitation = useCallback((citation: CitationSource) => {
+    if (previewableCitations.includes(citation)) {
+      setPreviewDocId(null)
+      setPreviewEvidenceIndex(citation.index)
+    } else if (citation.documentId) {
+      setPreviewEvidenceIndex(null)
+      setPreviewDocId(citation.documentId)
+    }
+  }, [previewableCitations])
+
+  const handleOpenCitationMarker = useCallback((index: number) => {
+    const citation = message.citations?.find((item) => item.index === index)
+    if (citation) handleOpenCitation(citation)
+  }, [handleOpenCitation, message.citations])
+
+  const closeCitationPreview = useCallback(() => setPreviewEvidenceIndex(null), [])
+  const navigateCitationPreview = useCallback((direction: -1 | 1) => {
+    const next = previewableCitations[activePreviewPosition + direction]
+    if (next) setPreviewEvidenceIndex(next.index)
+  }, [activePreviewPosition, previewableCitations])
 
   if (isUser) {
     return (
@@ -140,82 +180,16 @@ export function MessageItem({
 
       {/* 3. Assistant Markdown Content */}
       {message.content && (
-        <AssistantMarkdown content={message.content} />
+        <AssistantMarkdown
+          content={message.content}
+          citations={message.citations}
+          onOpenCitation={handleOpenCitationMarker}
+        />
       )}
 
-      {/* 4. Interactive Citations Strip */}
+      {/* 4. Validated citation evidence cards */}
       {message.citations && message.citations.length > 0 && (
-        <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Nguồn trích dẫn đối soát ({message.citations.length})
-          </span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {message.citations.map((c) => (
-              <Tooltip
-                key={c.index}
-                label={c.snippet ? `"${c.snippet.slice(0, 180)}${c.snippet.length > 180 ? '...' : ''}"` : 'Xem chi tiết tài liệu'}
-                delayMs={200}
-              >
-                <button
-                  type="button"
-                  onClick={() => c.documentId && setPreviewDocId(c.documentId)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--dsw-alias-border-subtle)',
-                    background: 'var(--dsw-alias-surface-subtle)',
-                    color: 'var(--dsw-alias-label-primary)',
-                    fontSize: 12,
-                    cursor: c.documentId ? 'pointer' : 'default',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--dsw-alias-brand-primary)'
-                    e.currentTarget.style.background = 'var(--dsw-alias-surface-overlay)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--dsw-alias-border-subtle)'
-                    e.currentTarget.style.background = 'var(--dsw-alias-surface-subtle)'
-                  }}
-                >
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    background: 'var(--dsw-alias-brand-subtle)',
-                    color: 'var(--dsw-alias-brand-primary)',
-                    fontSize: 10,
-                    fontWeight: 700
-                  }}>
-                    {c.index}
-                  </span>
-                  <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
-                    {c.fileName}
-                  </span>
-                  {c.pageNumber && (
-                    <span style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: 11 }}>
-                      Tr.{c.pageNumber}
-                    </span>
-                  )}
-                  {c.score !== undefined && (
-                    <span style={{ color: 'var(--dsw-alias-state-success-primary)', fontSize: 11, fontWeight: 600 }}>
-                      {Math.round(c.score * 100)}%
-                    </span>
-                  )}
-                  {c.documentId && (
-                    <IconBrowseOutline16 size={12} style={{ color: 'var(--dsw-alias-label-tertiary)', marginLeft: 2 }} />
-                  )}
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-        </div>
+        <CitationEvidenceList citations={message.citations} onOpen={handleOpenCitation} />
       )}
 
       {/* 5. Produced Artifacts / Files */}
@@ -239,6 +213,13 @@ export function MessageItem({
       <DocumentPreviewModal
         documentId={previewDocId}
         onClose={() => setPreviewDocId(null)}
+      />
+      <CitationPreviewModal
+        citation={activePreviewCitation}
+        position={activePreviewPosition}
+        total={previewableCitations.length}
+        onClose={closeCitationPreview}
+        onNavigate={navigateCitationPreview}
       />
     </div>
   )

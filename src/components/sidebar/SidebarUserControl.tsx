@@ -157,8 +157,8 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
         items={menuItems}
         onSelect={handleMenuSelect}
         onClose={() => setMenuOpen(false)}
-        side={wide ? 'top' : 'right'}
-        align="start"
+        side="right"
+        align="end"
         className={clsx(css.menuWrapper, wide && css.menuWrapperWide)}
         portal
       />

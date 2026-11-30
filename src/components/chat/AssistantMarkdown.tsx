@@ -1,17 +1,22 @@
 import { memo } from 'react'
 import { MarkdownText } from '@/components/ui/markdown/MarkdownText'
+import type { CitationSource } from '@/types/chat'
 import css from './AssistantMarkdown.module.css'
 
 export interface AssistantMarkdownProps {
   content: string
   streaming?: boolean
   interrupted?: boolean
+  citations?: CitationSource[]
+  onOpenCitation?: (index: number) => void
 }
 
 export const AssistantMarkdown = memo(function AssistantMarkdown({
   content,
   streaming = false,
   interrupted = false,
+  citations = [],
+  onOpenCitation,
 }: AssistantMarkdownProps) {
   if (!content && !streaming && !interrupted) return null
 
@@ -22,6 +27,10 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           text={content || ''}
           streaming={streaming}
           codeLabels={{ copyLabel: 'Sao chép', copiedLabel: 'Đã sao chép' }}
+          citationMarkers={onOpenCitation ? {
+            indexes: new Set(citations.map((citation) => citation.index)),
+            onOpen: onOpenCitation,
+          } : undefined}
         />
         {interrupted && <span className={css.stopped}>Đã dừng phản hồi</span>}
       </div>

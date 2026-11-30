@@ -190,6 +190,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           if (res.items && res.items.length > 0) {
             const mappedMsgs: ChatMessage[] = res.items.map((m) => ({
               id: m.id,
+              backendMessageId: m.id,
               role: m.role as 'user' | 'assistant',
               content: m.content,
               reasoning: m.reasoning || undefined,
@@ -483,11 +484,37 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set({ abortController: controller })
 
       const startTime = performance.now()
+      const previousAssistant = [...activeSession.messages]
+        .reverse()
+        .find((message) => message.role === 'assistant')
+      const parentMessageId = isValidUuid
+        ? previousAssistant?.backendMessageId ||
+          (previousAssistant &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(previousAssistant.id)
+            ? previousAssistant.id
+            : undefined)
+        : undefined
 
       await streamChatMessage(
         updatedMessages,
         get().selectedModelId,
         {
+          onMessageCreated: (backendMessageId) => {
+            set((state) => ({
+              sessions: state.sessions.map((session) =>
+                session.id === realSessionId || session.id === activeSession.id
+                  ? {
+                    ...session,
+                    messages: session.messages.map((message) =>
+                      message.id === assistantMsgId
+                        ? { ...message, backendMessageId }
+                        : message
+                    ),
+                  }
+                  : session
+              ),
+            }))
+          },
           onThinkingChunk: (chunk) => {
             set((state) => {
               const nextSessions = state.sessions.map((s) => {
@@ -621,7 +648,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           },
         },
         controller.signal,
-        realSessionId
+        realSessionId,
+        parentMessageId
       )
     },
   }
