@@ -10,6 +10,19 @@ import { SessionRow } from './Rows'
 import type { ChatSession } from '@/types/chat'
 import css from './WorkspaceBrowser.module.css'
 
+function formatSessionTime(timestamp: number): string {
+  const elapsed = Math.max(0, Date.now() - timestamp)
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 1) return 'Vừa xong'
+  if (minutes < 60) return `${minutes} phút`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} giờ`
+  const days = Math.floor(hours / 24)
+  if (days === 1) return 'Hôm qua'
+  if (days < 7) return `${days} ngày`
+  return new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short' }).format(timestamp)
+}
+
 export interface WorkspaceBrowserProps {
   wide?: boolean
   onOpenAddWorkspace?: () => void
@@ -31,7 +44,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
   const { activeProjectId } = useProjectStore()
   const { navigateToChat } = useViewStore()
 
-  const [searchExpanded, setSearchExpanded] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
 
@@ -48,13 +61,12 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
   }, [activeProjectId, fetchSessionsForProject])
 
   const handleStartSearch = () => {
-    setSearchExpanded(true)
-    setTimeout(() => searchInputRef.current?.focus(), 50)
+    setSearchOpen(true)
   }
 
   const handleClearSearch = () => {
     setSearchQuery('')
-    setSearchExpanded(false)
+    setSearchOpen(false)
   }
 
   // Filter sessions: only show sessions of active project (or unassigned if no active project)
@@ -69,7 +81,67 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
   const handleSelectSession = (sessionId: string) => {
     selectSession(sessionId)
     navigateToChat()
+    setSearchOpen(false)
+    setSearchQuery('')
   }
+
+  useEffect(() => {
+    if (!searchOpen) return
+    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 30)
+    return () => window.clearTimeout(timer)
+  }, [searchOpen])
+
+  const searchDialog = (
+    <Modal
+      open={searchOpen}
+      onClose={handleClearSearch}
+      closeLabel="Đóng tìm kiếm"
+      title="Tìm kiếm hội thoại"
+      className={css.searchDialog}
+      headless
+    >
+      <div className={css.searchDialogInner}>
+      <div className={css.searchModalInputWrap}>
+        <IconSearchOutline16 size={18} />
+        <input ref={searchInputRef} type="text" className={css.searchModalInput} placeholder="Tìm kiếm hội thoại..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+        <button type="button" className={css.searchClose} onClick={handleClearSearch} aria-label="Đóng tìm kiếm"><IconCloseOutline16 size={16} /></button>
+      </div>
+      <div className={css.searchResults}>
+        <div className={css.recentHeading}>{searchQuery.trim() ? `Kết quả (${filteredSessions.length})` : 'Gần đây'}</div>
+        {searchQuery.trim() ? (
+          filteredSessions.length ? filteredSessions.map((session) => (
+            <button
+              type="button"
+              key={session.id}
+              className={css.searchResult}
+              onClick={() => handleSelectSession(session.id)}
+            >
+              <span className={css.resultIcon}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h9.5A1.25 1.25 0 0 1 14 3.25v6.5A1.25 1.25 0 0 1 12.75 11H6l-3.5 2.5v-10.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg></span>
+              <span className={css.resultTitle}>{session.title}</span>
+              <span className={css.resultTime}>{formatSessionTime(session.updatedAt)}</span>
+            </button>
+          )) : <div className={css.noSearchResults}>Không tìm thấy cuộc trò chuyện phù hợp.</div>
+        ) : (
+          projectSessions.slice(0, 8).map((session) => (
+            <button
+              type="button"
+              key={session.id}
+              className={clsx(css.searchResult, session.id === activeSessionId && css.searchResultActive)}
+              onClick={() => handleSelectSession(session.id)}
+            >
+              <span className={css.resultIcon}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h9.5A1.25 1.25 0 0 1 14 3.25v6.5A1.25 1.25 0 0 1 12.75 11H6l-3.5 2.5v-10.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg></span>
+              <span className={css.resultTitle}>{session.title}</span>
+              <span className={css.resultTime}>{formatSessionTime(session.updatedAt)}</span>
+            </button>
+          ))
+        )}
+        {!searchQuery.trim() && projectSessions.length === 0 && (
+          <div className={css.noSearchResults}>Chưa có cuộc trò chuyện gần đây.</div>
+        )}
+      </div>
+      </div>
+    </Modal>
+  )
 
   if (!wide) {
     return (
@@ -88,6 +160,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
             </Tooltip>
           </div>
         </div>
+        {searchDialog}
       </div>
     )
   }
@@ -96,45 +169,12 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     <div className={css.root}>
       {/* 1. Section Header: Title "Gần đây" + Expandable Search */}
       <div className={css.sectionHeader}>
-        <span className={clsx(css.sectionLabel, searchExpanded && css.sectionLabelHidden)}>
-          Gần đây
-        </span>
-
-        <div className={clsx(css.searchSlot, searchExpanded && css.searchSlotExpanded)}>
-          <div className={clsx(css.search, searchExpanded && css.searchExpanded)}>
-            <button
-              type="button"
-              className={css.searchButton}
-              onClick={searchExpanded ? undefined : handleStartSearch}
-              aria-label="Tìm kiếm hội thoại"
-            >
-              <IconSearchOutline16 size={16} />
-            </button>
-
-            <input
-              ref={searchInputRef}
-              type="text"
-              className={css.searchInput}
-              placeholder="Tìm kiếm hội thoại..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') handleClearSearch()
-              }}
-            />
-
-            {searchExpanded && (
-              <button
-                type="button"
-                className={css.clearButton}
-                onClick={handleClearSearch}
-                aria-label="Xóa tìm kiếm"
-              >
-                <IconCloseOutline16 size={14} />
-              </button>
-            )}
-          </div>
-        </div>
+        <span className={css.sectionLabel}>Gần đây</span>
+        <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>
+          <button type="button" className={css.searchButton} onClick={handleStartSearch} aria-label="Tìm kiếm hội thoại">
+            <IconSearchOutline16 size={16} />
+          </button>
+        </Tooltip>
       </div>
 
       {/* 2. Scrolling Tree / List Area */}
@@ -205,6 +245,8 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
         {/* Bottom Fade Gradient */}
         <div className={css.fade} />
       </div>
+
+      {searchDialog}
 
       {/* Rename Session Modal */}
       <Modal

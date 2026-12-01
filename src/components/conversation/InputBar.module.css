@@ -104,7 +104,7 @@
 }
 
 .input::placeholder {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-secondary);
   user-select: none;
 }
 
