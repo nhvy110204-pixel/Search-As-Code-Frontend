@@ -93,7 +93,14 @@ const defaultSettings: AppSettings = {
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
-    if (raw) return { ...defaultSettings, ...JSON.parse(raw) }
+    if (raw) {
+      const stored = JSON.parse(raw)
+      // Migrate old locally stored provider keys to the server-side encrypted key vault.
+      delete stored.apiKey
+      const safeSettings = { ...defaultSettings, ...stored, apiKey: '' }
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(safeSettings))
+      return safeSettings
+    }
   } catch {}
   return defaultSettings
 }
@@ -148,9 +155,9 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
 
     updateSettings: (partial) => {
       set((state) => {
-        const next = { ...state, ...partial }
+        const next = { ...state, ...partial, apiKey: '' }
         const toSave: AppSettings = {
-          apiKey: next.apiKey,
+          apiKey: '',
           baseUrl: next.baseUrl,
           defaultModel: next.defaultModel,
           temperature: next.temperature,

@@ -88,6 +88,8 @@ export interface TerminalBlockProps {
   maxLines?: number | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
+  /** Extra class applied only to the scrollable output surface. */
+  outputClassName?: string | undefined
   /** Localized display copy; omitted fields keep the built-in defaults. */
   labels?: Partial<TerminalBlockLabels> | undefined
 }
@@ -181,6 +183,7 @@ export function TerminalBlock({
   running = false,
   maxLines = DEFAULT_TERMINAL_MAX_LINES,
   className,
+  outputClassName,
   labels,
 }: TerminalBlockProps) {
   const copy = useMemo<TerminalBlockLabels>(
@@ -261,7 +264,7 @@ export function TerminalBlock({
       {!running && (empty
         ? <div className={css.empty}>{copy.noOutput}</div>
         : (
-          <div className={css.output}>
+          <div className={clsx(css.output, outputClassName)}>
             {(capped ? lines.slice(0, headLines) : lines).map((line, index) => (
               <div key={index} className={css.line}>{renderLine(line)}</div>
             ))}

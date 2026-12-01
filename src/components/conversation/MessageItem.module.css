@@ -8,6 +8,26 @@
   gap: 6px;
 }
 
+.fallbackBadge {
+  align-self: flex-start;
+  width: fit-content;
+  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 4px 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-size: 12px;
+}
+
+/* Generated planner code is diagnostic detail: keep the message visible but
+   visually secondary, with a compact independently scrollable preview. */
+.generatedCode {
+  --dsl-terminal-output-max-height: 176px;
+}
+
+.generatedCodeOutput {
+  opacity: 0.56;
+}
+
 .userStack {
   display: flex;
   flex-direction: column;

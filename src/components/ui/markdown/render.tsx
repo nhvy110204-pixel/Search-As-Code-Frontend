@@ -130,6 +130,7 @@ export interface MarkdownRenderContext {
   /** Valid citation marker numbers and their click action. */
   readonly citationMarkers?: {
     readonly indexes: ReadonlySet<number>
+    readonly displayIndexes?: ReadonlyMap<number, number>
     readonly onOpen: (index: number) => void
   }
   /** Reference targets visible to this pass. */
@@ -319,10 +320,10 @@ function renderCitationMarkers(value: string, key: Key, context: MarkdownRenderC
         key={`${String(key)}-citation-${start}`}
         type="button"
         className={css.citationMarker}
-        aria-label={`Mở nguồn trích dẫn ${index}`}
+        aria-label={`Mở nguồn trích dẫn ${markers.displayIndexes?.get(index) ?? index}`}
         onClick={() => markers.onOpen(index)}
       >
-        {match[0]}
+        [{markers.displayIndexes?.get(index) ?? index}]
       </button>,
     )
     cursor = start + match[0].length

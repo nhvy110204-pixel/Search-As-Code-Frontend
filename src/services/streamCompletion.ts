@@ -4,6 +4,7 @@ export type StreamCompletionCallback = (
   stats?: MessageStats,
   citations?: CitationSource[],
   finalContent?: string,
+  metadata?: { isFallback?: boolean; executionMode?: string },
 ) => void
 
 export type StreamEndReason = 'eof' | 'abort' | 'error'
@@ -11,17 +12,18 @@ export type StreamEndReason = 'eof' | 'abort' | 'error'
 export function createStreamCompletion(callback?: StreamCompletionCallback) {
   let hasMessageDone = false
   let finished = false
-  let completion: [MessageStats?, CitationSource[]?, string?] = []
+  let completion: [MessageStats?, CitationSource[]?, string?, { isFallback?: boolean; executionMode?: string }?] = []
 
   return {
     messageDone(
       stats?: MessageStats,
       citations?: CitationSource[],
       finalContent?: string,
+      metadata?: { isFallback?: boolean; executionMode?: string },
     ) {
       if (hasMessageDone) return
       hasMessageDone = true
-      completion = [stats, citations, finalContent]
+      completion = [stats, citations, finalContent, metadata]
     },
     finish(reason: StreamEndReason = 'eof') {
       if (finished) return

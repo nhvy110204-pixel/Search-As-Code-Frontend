@@ -20,6 +20,10 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
 }: AssistantMarkdownProps) {
   if (!content && !streaming && !interrupted) return null
 
+  const citationDisplayIndexes = new Map(
+    citations.map((citation, position) => [citation.index, position + 1]),
+  )
+
   return (
     <div className={css.root} data-streaming={streaming || undefined}>
       <div className={css.body}>
@@ -29,6 +33,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           codeLabels={{ copyLabel: 'Sao chép', copiedLabel: 'Đã sao chép' }}
           citationMarkers={onOpenCitation ? {
             indexes: new Set(citations.map((citation) => citation.index)),
+            displayIndexes: citationDisplayIndexes,
             onOpen: onOpenCitation,
           } : undefined}
         />

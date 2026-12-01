@@ -15,9 +15,9 @@ export interface AttachmentFile {
 }
 
 export interface ProducedFile {
-  id: string
+  artifact_id: string
+  download_url: string
   name: string
-  path: string
   size?: string
 }
 
@@ -69,6 +69,8 @@ export interface ChatMessage {
   citations?: CitationSource[]
   attachments?: AttachmentFile[]
   producedFiles?: ProducedFile[]
+  isFallback?: boolean
+  executionMode?: string
   feedback?: 'like' | 'dislike' | null
   timestamp: number
   stats?: MessageStats

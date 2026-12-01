@@ -35,13 +35,54 @@ export interface StreamCallbacks {
   onThinkingChunk?: (chunk: string) => void
   onThinkingDone?: () => void
   onContentChunk?: (chunk: string) => void
+  onContentReset?: () => void
+  onCodeChunk?: (chunk: string) => void
   onStepUpdate?: (step: ToolStep) => void
+  onCitation?: (citation: CitationSource) => void
   onProducedFiles?: (files: ProducedFile[]) => void
-  onDone?: (stats?: MessageStats, citations?: CitationSource[], finalContent?: string) => void
+  onDone?: (stats?: MessageStats, citations?: CitationSource[], finalContent?: string, metadata?: { isFallback?: boolean; executionMode?: string }) => void
   onError?: (error: Error) => void
 }
 
-const RAW_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+export interface UserLLMKey {
+  id: string
+  provider: string
+  label: string
+  base_url?: string | null
+  default_model?: string | null
+  key_hint: string
+  is_default: boolean
+  is_active: boolean
+}
+
+export async function listUserLLMKeys(): Promise<UserLLMKey[]> {
+  const response = await fetchWithAuth('/llm-keys/')
+  if (!response.ok) throw new Error('Không thể tải danh sách API key')
+  return response.json()
+}
+
+export async function createUserLLMKey(payload: {
+  provider: string; label: string; api_key: string; base_url?: string; default_model?: string; is_default: boolean
+}): Promise<UserLLMKey> {
+  const response = await fetchWithAuth('/llm-keys/', { method: 'POST', body: JSON.stringify(payload) })
+  if (!response.ok) throw new Error('Không thể lưu API key')
+  return response.json()
+}
+
+export async function deleteUserLLMKey(id: string): Promise<void> {
+  const response = await fetchWithAuth(`/llm-keys/${id}`, { method: 'DELETE' })
+  if (!response.ok) throw new Error('Không thể xóa API key')
+}
+
+export async function setUserLLMKeyDefault(id: string, is_default: boolean): Promise<UserLLMKey> {
+  const response = await fetchWithAuth(`/llm-keys/${id}`, {
+    method: 'PATCH', body: JSON.stringify({ is_default }),
+  })
+  if (!response.ok) throw new Error('Không thể cập nhật API key')
+  return response.json()
+}
+
+const RAW_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, '')
 const API_V1_URL = `${API_BASE_URL}/api/v1`
 const IS_MOCK = import.meta.env.VITE_ENABLE_MOCK === 'true'
@@ -825,6 +866,11 @@ export async function streamChatMessage(
           return
         }
 
+        if (eventName === 'message.reset') {
+          callbacks.onContentReset?.()
+          return
+        }
+
         // 2. Planning & CoT Reasoning Events
         if (eventName === 'agent.plan' || eventName === 'agent.thinking' || data.event === 'thinking') {
           if (data.status === 'started') {
@@ -840,7 +886,8 @@ export async function streamChatMessage(
 
         // 3. Vector Retrieval / Search Visualizer Event
         if (eventName === 'agent.retrieval' || eventName === 'agent.search') {
-          const hitTitle = data.title || data.file_name || 'Tra cứu Qdrant'
+          const sourceTitle = data.title || data.file_name || 'Tra cứu Qdrant'
+          const hitTitle = sourceTitle
           const pageInfo = data.page_number ? ` (Trang ${data.page_number})` : ''
           const scoreInfo = data.score !== undefined ? ` [Score: ${(Number(data.score) * 100).toFixed(0)}%]` : ''
           const fullTitle = `🔍 ${hitTitle}${pageInfo}${scoreInfo}`
@@ -853,17 +900,41 @@ export async function streamChatMessage(
             output: outputSnippet,
             status: 'ok',
           })
+          if (data.document_id) {
+            callbacks.onCitation?.({
+              index: Number.isInteger(data.evidence_index) && data.evidence_index > 0
+                ? data.evidence_index
+                : 1,
+              documentId: data.document_id,
+              evidenceId: data.evidence_id || data.id,
+              chunkId: data.chunk_id,
+              fileName: sourceTitle,
+              pageNumber: data.page_number,
+              pageIndex: data.page_index,
+              crop: data.crop ?? null,
+              previewUrl: data.preview_url,
+              sourceDigest: data.source_digest,
+              assetType: data.asset_type,
+              score: data.score,
+              snippet: data.snippet || data.content || '',
+            })
+          }
           return
         }
 
         // 4. Code Generation / Reasoner Event
+        if (eventName === 'agent.code.delta') {
+          if (typeof data.delta === 'string' && data.delta) callbacks.onCodeChunk?.(data.delta)
+          return
+        }
+
         if (eventName === 'agent.code') {
           const isDone = data.status === 'completed'
           callbacks.onStepUpdate?.({
             id: `step-code-${data.message_id || 'code'}`,
             title: 'Search-as-Code (Python Script)',
             type: 'terminal',
-            output: data.code ? `\`\`\`python\n${data.code}\n\`\`\`` : 'Đang khởi tạo mã lệnh truy vấn...',
+            output: data.status === 'started' ? '' : data.code || '',
             status: isDone ? 'ok' : 'running',
           })
           return
@@ -935,7 +1006,7 @@ export async function streamChatMessage(
             callbacks.onMessageCreated?.(data.message_id)
           }
           callbacks.onThinkingDone?.()
-          
+
           const stats: MessageStats = {
             durationMs: data.duration_ms,
             tokens: data.prompt_tokens && data.completion_tokens
@@ -963,7 +1034,10 @@ export async function streamChatMessage(
             snippet: c.content || c.snippet || '',
           }))
 
-          completion.messageDone(stats, mappedCitations, data.content)
+          completion.messageDone(stats, mappedCitations, data.content, {
+            isFallback: Boolean(data.is_fallback),
+            executionMode: typeof data.execution_mode === 'string' ? data.execution_mode : undefined,
+          })
           return
         }
 

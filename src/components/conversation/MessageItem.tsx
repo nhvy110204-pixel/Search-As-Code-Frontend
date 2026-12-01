@@ -24,16 +24,26 @@ export interface MessageItemProps {
 
 function renderStepBlock(step: ToolStep) {
   switch (step.type) {
-    case 'terminal':
+    case 'terminal': {
+      const isGeneratedCode = step.id.startsWith('step-code-')
+      const output = isGeneratedCode
+        ? step.output
+          .replace(/^```[^\r\n]*\r?\n/, '')
+          .replace(/\r?\n```\s*$/, '')
+        : step.output
       return (
         <TerminalBlock
           key={step.id}
           command={step.title}
-          output={step.output}
+          output={output}
           running={step.status === 'running'}
           exitCode={step.status === 'error' ? 1 : 0}
+          maxLines={isGeneratedCode ? 8 : undefined}
+          className={isGeneratedCode ? css.generatedCode : undefined}
+          outputClassName={isGeneratedCode ? css.generatedCodeOutput : undefined}
         />
       )
+    }
     case 'diff':
       return (
         <DiffBlock
@@ -164,7 +174,7 @@ export function MessageItem({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
       {/* 1. Reasoning CoT disclosure row */}
-      {(message.reasoning || (isStreamingTail && message.isThinking)) && (
+      {isStreamingTail && (message.reasoning || message.isThinking) && (
         <ReasoningRow
           text={message.reasoning || ''}
           running={isStreamingTail && !!message.isThinking}
@@ -172,13 +182,16 @@ export function MessageItem({
       )}
 
       {/* 2. Tool Execution Steps */}
-      {message.steps && message.steps.length > 0 && (
+      {isStreamingTail && message.steps && message.steps.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {message.steps.map(renderStepBlock)}
         </div>
       )}
 
       {/* 3. Assistant Markdown Content */}
+      {message.isFallback && (
+        <span className={css.fallbackBadge}>Câu trả lời dự phòng · {message.executionMode || 'direct_rag'}</span>
+      )}
       {message.content && (
         <AssistantMarkdown
           content={message.content}

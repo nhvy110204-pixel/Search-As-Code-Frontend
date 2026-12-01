@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder } from '@/types/chat'
+import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource } from '@/types/chat'
 import { streamChatMessage, chatSessionApi, chatMessageApi } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
@@ -561,6 +561,41 @@ export const useChatStore = create<ChatStore>((set, get) => {
               return { sessions: nextSessions }
             })
           },
+          onContentReset: () => {
+            set((state) => ({
+              sessions: state.sessions.map((s) => {
+                if (s.id !== realSessionId && s.id !== activeSession.id) return s
+                return {
+                  ...s,
+                  messages: s.messages.map((m) =>
+                    m.id === assistantMsgId ? { ...m, content: '' } : m
+                  ),
+                }
+              }),
+            }))
+          },
+          onCodeChunk: (chunk) => {
+            set((state) => ({
+              sessions: state.sessions.map((s) => {
+                if (s.id !== realSessionId && s.id !== activeSession.id) return s
+                return {
+                  ...s,
+                  messages: s.messages.map((m) =>
+                    m.id !== assistantMsgId
+                      ? m
+                      : {
+                        ...m,
+                        steps: (m.steps || []).map((step) =>
+                          step.id.startsWith('step-code-')
+                            ? { ...step, output: step.output + chunk }
+                            : step
+                        ),
+                      }
+                  ),
+                }
+              }),
+            }))
+          },
           onStepUpdate: (step) => {
             set((state) => {
               const nextSessions = state.sessions.map((s) => {
@@ -572,6 +607,28 @@ export const useChatStore = create<ChatStore>((set, get) => {
                     const existing = m.steps || []
                     const filtered = existing.filter((st) => st.id !== step.id)
                     return { ...m, steps: [...filtered, step] }
+                  }),
+                }
+              })
+              return { sessions: nextSessions }
+            })
+          },
+          onCitation: (citation: CitationSource) => {
+            set((state) => {
+              const nextSessions = state.sessions.map((s) => {
+                if (s.id !== realSessionId && s.id !== activeSession.id) return s
+                return {
+                  ...s,
+                  messages: s.messages.map((m) => {
+                    if (m.id !== assistantMsgId) return m
+                    const citations = m.citations || []
+                    if (citations.some((existing) => existing.evidenceId === citation.evidenceId)) {
+                      return m
+                    }
+                    return {
+                      ...m,
+                      citations: [...citations, citation].sort((left, right) => left.index - right.index),
+                    }
                   }),
                 }
               })
@@ -592,7 +649,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               return { sessions: nextSessions }
             })
           },
-          onDone: (stats, citations, finalContent) => {
+          onDone: (stats, citations, finalContent, metadata) => {
             const elapsedSec = (performance.now() - startTime) / 1000
             set((state) => {
               const currentActive = state.sessions.find((s) => s.id === realSessionId || s.id === activeSession.id)
@@ -616,6 +673,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
                         isThinking: false,
                         citations: citations && citations.length > 0 ? citations : m.citations,
                         stats: finalStats,
+                        isFallback: metadata?.isFallback,
+                        executionMode: metadata?.executionMode,
                       }
                       : m
                   ),

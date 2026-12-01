@@ -1,11 +1,10 @@
-import { useState } from 'react'
-import { IconApiOutline14, IconDataOutline16 } from '@/components/ui'
+import { IconDataOutline16 } from '@/components/ui'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { useThemeStore } from '@/store/useThemeStore'
+import { LLMKeysPanel } from './LLMKeysPanel'
 
 export function ModelsTab() {
   const {
-    apiKey,
     baseUrl,
     defaultModel,
     temperature,
@@ -14,8 +13,6 @@ export function ModelsTab() {
   } = useSettingsStore()
 
   const { isDark } = useThemeStore()
-  const [showKey, setShowKey] = useState(false)
-
   const cardBg = isDark ? 'var(--dsw-alias-bg-layer-1, #232324)' : '#FFFFFF'
   const cardBorder = isDark ? '1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '1px solid #ECECEC'
   const inputBg = isDark ? 'var(--dsw-alias-bg-layer-2, #2c2c2e)' : '#F9F9F9'
@@ -46,66 +43,10 @@ export function ModelsTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {/* 1. API Credentials */}
+      {/* 1. Provider configuration */}
       <div>
-        <h4 style={sectionLabel}>Cấu hình DeepSeek API</h4>
+        <h4 style={sectionLabel}>Mô hình và endpoint</h4>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* API Key Box */}
-          <div
-            style={{
-              padding: '16px 20px',
-              borderRadius: 18,
-              background: cardBg,
-              border: cardBorder,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <IconApiOutline14 size={16} style={{ color: '#0878F9' }} />
-                <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--dsw-alias-label-primary, #181818)' }}>
-                  Khóa API (API Key)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowKey(!showKey)}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#0878F9',
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
-              >
-                {showKey ? 'Ẩn khóa' : 'Hiện khóa'}
-              </button>
-            </div>
-
-            <input
-              type={showKey ? 'text' : 'password'}
-              value={apiKey}
-              onChange={(e) => updateSettings({ apiKey: e.target.value })}
-              placeholder="sk-proj-... hoặc khóa riêng tư"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: 10,
-                border: inputBorder,
-                background: inputBg,
-                color: 'var(--dsw-alias-label-primary, #181818)',
-                fontSize: 13.5,
-                outline: 'none',
-                boxSizing: 'border-box',
-                fontFamily: 'monospace',
-              }}
-            />
-          </div>
-
           {/* Base URL Box */}
           <div
             style={{
@@ -284,6 +225,7 @@ export function ModelsTab() {
           </div>
         </div>
       </div>
+      <LLMKeysPanel />
     </div>
   )
 }
