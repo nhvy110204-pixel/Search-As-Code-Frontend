@@ -53,13 +53,13 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  height: 38px;
+  height: 42px;
   padding: 0 12px;
   background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--dsw-alias-label-primary);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   outline: none;
@@ -73,7 +73,7 @@
 
 .triggerForm:focus-visible,
 .triggerPill:focus-visible {
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
+  box-shadow: 0 0 0 2px var(--dsw-alias-state-business-primary);
 }
 
 .triggerForm:disabled,

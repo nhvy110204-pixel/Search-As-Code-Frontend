@@ -1,17 +1,151 @@
-.root { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; border-top: 1px solid var(--dsw-alias-border-l1, #e5e5e5); }
-.heading h4 { margin: 0 0 5px; font-size: 14px; font-weight: 600; }
-.heading p, .empty { margin: 0; color: var(--dsw-alias-label-secondary, #777); font-size: 12px; line-height: 1.5; }
-.form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--dsw-alias-label-secondary, #777); }
-.form input, .form select { min-width: 0; border: 1px solid var(--dsw-alias-border-l1, #ddd); border-radius: var(--dsw-radius-sm, 8px); padding: 8px 10px; color: var(--dsw-alias-label-primary, #181818); background: var(--dsw-alias-bg-layer-1, #fff); font: inherit; }
-.form button, .actions button { justify-self: start; border: 0; border-radius: var(--dsw-radius-sm, 8px); padding: 7px 10px; color: #fff; background: #0878f9; cursor: pointer; font: inherit; font-size: 12px; }
-.form button:disabled { opacity: .55; cursor: default; }
-.list { display: flex; flex-direction: column; gap: 8px; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1, #e5e5e5); border-radius: var(--dsw-radius-md, 12px); }
-.row strong, .row small { display: block; }
-.row strong { font-size: 13px; }
-.row small { margin-top: 3px; color: var(--dsw-alias-label-secondary, #777); font-size: 11px; }
-.actions { display: flex; gap: 6px; }
-.actions button:last-child { color: var(--dsw-alias-label-primary, #181818); background: var(--dsw-alias-bg-layer-1, #f1f1f1); }
-.error { margin: 0; color: #c0372b; font-size: 12px; }
-@media (max-width: 620px) { .form { grid-template-columns: 1fr; } }
+.root {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.description {
+  margin: 0 0 14px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.card {
+  padding: 0;
+  overflow: visible;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px 16px;
+  padding: 24px 22px 22px;
+}
+
+.fields label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.providerField {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.fields input:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
+}
+
+.fields input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.apiKeyField {
+  grid-column: 1 / -1;
+}
+
+.formFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.formHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+}
+
+.error {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12.5px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.row strong,
+.row small {
+  display: block;
+}
+
+.row strong {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.row small {
+  margin-top: 3px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.providerMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 620px) {
+  .fields { grid-template-columns: 1fr; }
+  .apiKeyField { grid-column: auto; }
+  .row { align-items: flex-start; flex-direction: column; }
+  .formFooter { align-items: flex-start; flex-direction: column; }
+}

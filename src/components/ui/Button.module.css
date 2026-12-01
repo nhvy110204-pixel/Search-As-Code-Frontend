@@ -5,15 +5,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   border: none;
-  border-radius: 18px;
+  border-radius: 12px;
   cursor: pointer;
   font-size: 14px;
-  line-height: 22px;
+  line-height: 20px;
   color: var(--dsw-alias-label-primary);
   background: transparent;
-  padding: 0 14px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .button:disabled {
@@ -22,17 +33,17 @@
 }
 
 .md {
-  height: 36px;
+  height: 38px;
 }
 
 /* Compact height for dense rows; no dedicated figma node (Icon_container
  * 28x28 is the icon-only form) — geometry is ours. */
 .sm {
-  height: 28px;
+  height: 32px;
   font-size: 12px;
   line-height: 18px;
   padding: 0 10px;
-  border-radius: 14px;
+  border-radius: 10px;
 }
 
 .primary {

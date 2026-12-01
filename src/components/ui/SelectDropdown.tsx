@@ -23,6 +23,7 @@ export interface SelectDropdownProps {
   menuClassName?: string
   fullWidth?: boolean
   title?: string
+  ariaLabel?: string
   icon?: ReactNode
 }
 
@@ -38,6 +39,7 @@ export function SelectDropdown({
   menuClassName,
   fullWidth = false,
   title,
+  ariaLabel,
   icon,
 }: SelectDropdownProps) {
   const [open, setOpen] = useState(false)
@@ -89,6 +91,7 @@ export function SelectDropdown({
         className={clsx(isForm ? css.triggerForm : css.triggerPill)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={ariaLabel}
         disabled={disabled}
         title={title || displayLabel}
         onClick={() => setOpen((prev) => !prev)}

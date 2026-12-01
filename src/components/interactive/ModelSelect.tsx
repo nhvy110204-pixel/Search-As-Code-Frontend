@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { IconSparkle16, IconChevronDownOutline14, IconCheckOutline16 } from '@/components/ui'
+import { IconSparkle16, IconChevronDownOutline14, IconCheckOutline16, ProviderIcon } from '@/components/ui'
 import type { ModelOption } from '@/types/chat'
 import css from './ModelSelect.module.css'
 
@@ -54,7 +54,10 @@ export function ModelSelect({ models, selectedModelId, onSelect }: ModelSelectPr
                 }}
               >
                 <div className={css.optionHeader}>
-                  <span className={css.optionName}>{model.name}</span>
+                  <span className={css.optionNameGroup}>
+                    <ProviderIcon provider={model.provider || model.id} />
+                    <span className={css.optionName}>{model.name}</span>
+                  </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {model.reasoningEnabled && <span className={css.reasoningBadge}>CoT Thinking</span>}
                     {isSelected && <IconCheckOutline16 size={14} style={{ color: 'var(--dsw-alias-brand-primary)' }} />}

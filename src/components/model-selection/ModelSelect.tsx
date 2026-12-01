@@ -4,6 +4,7 @@ import {
   IconCheckOutline16,
   IconChevronDownOutline14,
   IconChevronRightOutline14,
+  ProviderIcon,
   Tooltip,
 } from '@/components/ui'
 import type { ModelOption } from '@/types/chat'
@@ -120,6 +121,7 @@ export function ModelSelect({
             }
           }}
         >
+          <ProviderIcon provider={currentModel?.provider || currentModel?.id || ''} size={16} />
           <span className={css.triggerLabel}>{modelLabel}</span>
           {effortLabel && <span className={css.triggerEffort}>· {effortLabel}</span>}
           <IconChevronDownOutline14 className={clsx(css.chevron, open && css.chevronOpen)} />
@@ -175,6 +177,7 @@ export function ModelSelect({
                         className={clsx(css.option, isSelected && css.selected)}
                         onClick={() => chooseModel(m.id)}
                       >
+                        <ProviderIcon provider={m.provider || m.id} />
                         <span className={css.optionCopy}>
                           <span className={css.modelName}>{m.name}</span>
                           {m.description && <span className={css.description}>{m.description}</span>}
@@ -202,6 +205,7 @@ export function ModelSelect({
                         className={clsx(css.option, isSelected && css.selected)}
                         onClick={() => chooseModel(m.id)}
                       >
+                        <ProviderIcon provider={m.provider || m.id} />
                         <span className={css.optionCopy}>
                           <span className={css.modelName}>{m.name}</span>
                           {m.description && <span className={css.description}>{m.description}</span>}

@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '@/store/useAuthStore'
 import { useThemeStore } from '@/store/useThemeStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { SettingsCard, SettingsSection } from '../SettingsPrimitives'
 
 export function GeneralTab() {
   const { user, isAuthenticated } = useAuthStore()
@@ -21,36 +22,17 @@ export function GeneralTab() {
   const subtitle = isAuthenticated ? 'Mật khẩu, bảo mật, thông tin cá nhân' : 'Chưa đăng nhập'
 
   // Dynamic theme colors matching reference screenshot exactly in light mode
-  const cardBg = isDark ? 'var(--dsw-alias-bg-layer-1, #232324)' : '#FFFFFF'
-  const cardBorder = isDark ? '1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '1px solid #ECECEC'
   const divider = isDark ? 'var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '#EEEEEE'
   const hoverShadow = isDark
     ? '0 8px 24px rgba(0, 0, 0, 0.35)'
     : '0 8px 24px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.04)'
 
-  const cardStyle: React.CSSProperties = {
-    padding: '16px 20px',
-    background: cardBg,
-    borderRadius: 18,
-    border: cardBorder,
-    boxSizing: 'border-box',
-    transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease',
-  }
-
-  const sectionLabel: React.CSSProperties = {
-    margin: '0 0 8px',
-    fontSize: 14,
-    fontWeight: 600,
-    color: isDark ? 'var(--dsw-alias-label-secondary, #999999)' : '#555555',
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
 
       {/* 1. Account Profile Card with Smooth Hover & Click Physics */}
-      <div
+      <SettingsCard
         style={{
-          ...cardStyle,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -107,12 +89,11 @@ export function GeneralTab() {
         </div>
 
         <IconRightUpOutline14 size={15} style={{ color: isDark ? '#aaaaaa' : '#222222', flexShrink: 0, transform: 'rotate(-45deg)' }} />
-      </div>
+      </SettingsCard>
 
       {/* 2. Mức sử dụng (Quota / Usage) */}
-      <div style={{ marginTop: 22 }}>
-        <h4 style={sectionLabel}>Mức sử dụng</h4>
-        <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column' }}>
+      <SettingsSection title="Mức sử dụng">
+        <SettingsCard style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             {/* Pill Badge 'Gói miễn phí' */}
             <span
@@ -182,14 +163,13 @@ export function GeneralTab() {
               Nâng cấp
             </button>
           </div>
-        </div>
-      </div>
+        </SettingsCard>
+      </SettingsSection>
 
       {/* 3. Ngôn ngữ with Smooth Hover & Click Physics */}
-      <div style={{ marginTop: 12 }}>
-        <div
+      <SettingsSection style={{ marginTop: 12 }}>
+        <SettingsCard
           style={{
-            ...cardStyle,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -223,13 +203,12 @@ export function GeneralTab() {
             </span>
             <IconChevronRightOutline14 size={14} style={{ color: isDark ? '#888888' : '#777777' }} />
           </div>
-        </div>
-      </div>
+        </SettingsCard>
+      </SettingsSection>
 
       {/* 4. Giao diện with SlidingSegmentedControl */}
-      <div style={{ marginTop: 22 }}>
-        <h4 style={sectionLabel}>Giao diện</h4>
-        <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
+      <SettingsSection title="Giao diện">
+        <SettingsCard style={{ padding: 0, overflow: 'hidden' }}>
           {/* Row 1: Chế độ with Sliding Glider */}
           <div
             style={{
@@ -283,8 +262,8 @@ export function GeneralTab() {
               onChange={(val) => setEnterBehavior(val)}
             />
           </div>
-        </div>
-      </div>
+        </SettingsCard>
+      </SettingsSection>
     </div>
   )
 }
