@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource } from '@/types/chat'
+import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
 import { streamChatMessage, chatSessionApi, chatMessageApi } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
@@ -32,6 +32,7 @@ interface ChatStore {
   deleteSession: (sessionId: string) => Promise<void>
   forkSession: (sessionId: string) => string
   archiveSession: (sessionId: string) => void
+  togglePinSession: (sessionId: string) => void
   updateSessionTitle: (sessionId: string, title: string) => Promise<void>
   setMessageFeedback: (messageId: string, feedback: 'like' | 'dislike' | null) => void
   setSelectedModel: (modelId: string, effort?: string) => void
@@ -235,6 +236,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         id: newId,
         title: `Nhánh: ${source.title}`,
         projectId: source.projectId,
+        forkedFromId: source.id,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         modelId: source.modelId,
@@ -257,6 +259,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set((state) => {
         const nextSessions = state.sessions.map((s) =>
           s.id === sessionId ? { ...s, isArchived: !s.isArchived, updatedAt: Date.now() } : s
+        )
+        saveSessions(nextSessions)
+        return { sessions: nextSessions }
+      })
+    },
+
+    togglePinSession: (sessionId: string) => {
+      set((state) => {
+        const nextSessions = state.sessions.map((s) =>
+          s.id === sessionId ? { ...s, isPinned: !s.isPinned } : s
         )
         saveSessions(nextSessions)
         return { sessions: nextSessions }
@@ -483,7 +495,100 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const controller = new AbortController()
       set({ abortController: controller })
 
+      // Frame-coalesced live stream buffer (DeepTutor EventCoalescer pattern):
+      // Flushes all received backend tokens immediately on the next animation frame
+      // (<=16ms) with zero artificial typewriter delay, while coalescing same-frame bursts.
+      let pendingContent = ''
+      let revealRafId: number | null = null
+      let isAborted = false
+
+      const cancelReveal = () => {
+        if (revealRafId !== null) {
+          cancelAnimationFrame(revealRafId)
+          revealRafId = null
+        }
+      }
+
+      const flushPendingContent = () => {
+        revealRafId = null
+        if (isAborted || !pendingContent) return
+        const chunkToAppend = pendingContent
+        pendingContent = ''
+        set((state) => ({
+          sessions: state.sessions.map((s) => {
+            if (s.id !== realSessionId && s.id !== activeSession.id) return s
+            return {
+              ...s,
+              messages: s.messages.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, content: m.content + chunkToAppend, isThinking: false }
+                  : m
+              ),
+            }
+          }),
+        }))
+      }
+
+      const scheduleReveal = () => {
+        if (revealRafId === null && !isAborted) {
+          revealRafId = requestAnimationFrame(flushPendingContent)
+        }
+      }
+
+      controller.signal.addEventListener(
+        'abort',
+        () => {
+          isAborted = true
+          pendingContent = ''
+          cancelReveal()
+        },
+        { once: true }
+      )
+
       const startTime = performance.now()
+
+      const finalizeDone = (
+        stats?: MessageStats,
+        citations?: CitationSource[],
+        finalContent?: string,
+        metadata?: { isFallback?: boolean; executionMode?: string }
+      ) => {
+        const elapsedSec = (performance.now() - startTime) / 1000
+        set((state) => {
+          const currentActive = state.sessions.find((s) => s.id === realSessionId || s.id === activeSession.id)
+          const finalMsg = currentActive?.messages.find((m) => m.id === assistantMsgId)
+          const approxTokens = Math.ceil((finalMsg?.content || finalContent || '').length / 3.5)
+          const finalStats = {
+            durationMs: stats?.durationMs || Math.round(elapsedSec * 1000),
+            tokens: stats?.tokens || approxTokens,
+            tps: stats?.tps || Math.round(approxTokens / (elapsedSec || 1)),
+            stageTimingsMs: stats?.stageTimingsMs,
+          }
+
+          const nextSessions = state.sessions.map((s) => {
+            if (s.id !== realSessionId && s.id !== activeSession.id) return s
+            return {
+              ...s,
+              messages: s.messages.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                    ...m,
+                    content: m.content || finalContent || '',
+                    reasoning: undefined,
+                    isThinking: false,
+                    citations: citations && citations.length > 0 ? citations : m.citations,
+                    stats: finalStats,
+                    isFallback: metadata?.isFallback,
+                    executionMode: metadata?.executionMode,
+                  }
+                  : m
+              ),
+            }
+          })
+          saveSessions(nextSessions)
+          return { sessions: nextSessions, isStreaming: false, abortController: null }
+        })
+      }
       const previousAssistant = [...activeSession.messages]
         .reverse()
         .find((message) => message.role === 'assistant')
@@ -546,22 +651,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
             })
           },
           onContentChunk: (chunk) => {
-            set((state) => {
-              const nextSessions = state.sessions.map((s) => {
-                if (s.id !== realSessionId && s.id !== activeSession.id) return s
-                return {
-                  ...s,
-                  messages: s.messages.map((m) =>
-                    m.id === assistantMsgId
-                      ? { ...m, content: m.content + chunk, isThinking: false }
-                      : m
-                  ),
-                }
-              })
-              return { sessions: nextSessions }
-            })
+            if (!chunk || isAborted) return
+            pendingContent += chunk
+            scheduleReveal()
           },
           onContentReset: () => {
+            pendingContent = ''
+            cancelReveal()
             set((state) => ({
               sessions: state.sessions.map((s) => {
                 if (s.id !== realSessionId && s.id !== activeSession.id) return s
@@ -650,41 +746,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
             })
           },
           onDone: (stats, citations, finalContent, metadata) => {
-            const elapsedSec = (performance.now() - startTime) / 1000
-            set((state) => {
-              const currentActive = state.sessions.find((s) => s.id === realSessionId || s.id === activeSession.id)
-              const finalMsg = currentActive?.messages.find((m) => m.id === assistantMsgId)
-              const approxTokens = Math.ceil(((finalMsg?.content || finalContent || '').length + (finalMsg?.reasoning || '').length) / 3.5)
-              const finalStats = {
-                durationMs: stats?.durationMs || Math.round(elapsedSec * 1000),
-                tokens: stats?.tokens || approxTokens,
-                tps: stats?.tps || Math.round(approxTokens / (elapsedSec || 1)),
-              }
-
-              const nextSessions = state.sessions.map((s) => {
-                if (s.id !== realSessionId && s.id !== activeSession.id) return s
-                return {
-                  ...s,
-                  messages: s.messages.map((m) =>
-                    m.id === assistantMsgId
-                      ? {
-                        ...m,
-                        content: m.content || finalContent || '',
-                        isThinking: false,
-                        citations: citations && citations.length > 0 ? citations : m.citations,
-                        stats: finalStats,
-                        isFallback: metadata?.isFallback,
-                        executionMode: metadata?.executionMode,
-                      }
-                      : m
-                  ),
-                }
-              })
-              saveSessions(nextSessions)
-              return { sessions: nextSessions, isStreaming: false, abortController: null }
-            })
+            if (isAborted) return
+            cancelReveal()
+            flushPendingContent()
+            finalizeDone(stats, citations, finalContent, metadata)
           },
           onError: (err) => {
+            cancelReveal()
+            flushPendingContent()
             set((state) => {
               const nextSessions = state.sessions.map((s) => {
                 if (s.id !== realSessionId && s.id !== activeSession.id) return s

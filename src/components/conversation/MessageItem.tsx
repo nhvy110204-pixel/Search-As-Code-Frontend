@@ -12,35 +12,79 @@ import { MessageImage } from '@/components/attachment/MessageImage'
 import { MessageIconActions } from '@/components/chat/MessageIconActions'
 import { StatsLine } from '@/components/chat/StatsLine'
 import { DocumentPreviewModal } from '@/components/projects/DocumentPreviewModal'
-import { CitationEvidenceList, CitationPreviewModal } from './CitationEvidence'
+import { CitationEvidenceList } from './CitationEvidence'
+import { useRightPanelStore } from '@/store/useRightPanelStore'
 import css from './MessageItem.module.css'
 
 export interface MessageItemProps {
   message: ChatMessage
+  sessionId?: string
   isStreamingTail?: boolean
   onFeedback?: (val: 'like' | 'dislike' | null) => void
   onOpenImage?: (url: string) => void
+}
+
+function sanitizeStepOutput(output: string): string {
+  if (!output) return output
+  const cleanedLines = output
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return true
+      if (/^UserWarning:\s*Qdrant client version/i.test(trimmed)) return false
+      if (/^WARNING:psycopg:unknown PostgreSQL timezone/i.test(trimmed)) return false
+      if (/warnings\.warn\(/.test(trimmed)) return false
+      return true
+    })
+  return cleanedLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n*STDERR:\s*$/i, '')
+    .trim()
+}
+
+function StepsAccordion({ steps, streaming }: { steps: ToolStep[]; streaming: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const isOpen = streaming || expanded
+
+  return (
+    <DisclosureRow
+      icon={<IconCodeOutline16 size={14} />}
+      title={streaming ? `Đang thực thi (${steps.length} bước)` : `Quá trình xử lý (${steps.length} bước)`}
+      open={isOpen}
+      expandable
+      expandOnRowClick
+      onToggle={() => setExpanded((v) => !v)}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
+        {steps.map(renderStepBlock)}
+      </div>
+    </DisclosureRow>
+  )
 }
 
 function renderStepBlock(step: ToolStep) {
   switch (step.type) {
     case 'terminal': {
       const isGeneratedCode = step.id.startsWith('step-code-')
-      const output = isGeneratedCode
+      const isSandboxOutput = step.id.startsWith('step-exec-')
+      const isAgentOutput = isGeneratedCode || isSandboxOutput
+      const rawOutput = isGeneratedCode
         ? step.output
           .replace(/^```[^\r\n]*\r?\n/, '')
           .replace(/\r?\n```\s*$/, '')
-        : step.output
+        : sanitizeStepOutput(step.output)
       return (
         <TerminalBlock
           key={step.id}
           command={step.title}
-          output={output}
+          output={rawOutput}
           running={step.status === 'running'}
           exitCode={step.status === 'error' ? 1 : 0}
           maxLines={isGeneratedCode ? 8 : undefined}
           className={isGeneratedCode ? css.generatedCode : undefined}
-          outputClassName={isGeneratedCode ? css.generatedCodeOutput : undefined}
+          outputDimmed={isAgentOutput}
+          copyable={!isAgentOutput}
         />
       )
     }
@@ -98,6 +142,7 @@ function renderStepBlock(step: ToolStep) {
 
 export function MessageItem({
   message,
+  sessionId,
   isStreamingTail = false,
   onFeedback,
   onOpenImage,
@@ -105,7 +150,7 @@ export function MessageItem({
   const isUser = message.role === 'user'
   const [feedback, setFeedback] = useState<'like' | 'dislike' | null>(message.feedback || null)
   const [previewDocId, setPreviewDocId] = useState<string | null>(null)
-  const [previewEvidenceIndex, setPreviewEvidenceIndex] = useState<number | null>(null)
+  const openPdfPage = useRightPanelStore((state) => state.openPdfPage)
   const previewableCitations = useMemo(
     () => (message.citations || []).filter((citation) =>
       Boolean(
@@ -117,12 +162,6 @@ export function MessageItem({
     ),
     [message.citations],
   )
-  const activePreviewCitation = previewableCitations.find(
-    (citation) => citation.index === previewEvidenceIndex,
-  ) || null
-  const activePreviewPosition = activePreviewCitation
-    ? previewableCitations.indexOf(activePreviewCitation)
-    : -1
 
   const handleFeedback = (val: 'like' | 'dislike' | null) => {
     setFeedback(val)
@@ -130,25 +169,17 @@ export function MessageItem({
   }
 
   const handleOpenCitation = useCallback((citation: CitationSource) => {
-    if (previewableCitations.includes(citation)) {
-      setPreviewDocId(null)
-      setPreviewEvidenceIndex(citation.index)
+    if (sessionId && previewableCitations.includes(citation)) {
+      openPdfPage(sessionId, citation)
     } else if (citation.documentId) {
-      setPreviewEvidenceIndex(null)
       setPreviewDocId(citation.documentId)
     }
-  }, [previewableCitations])
+  }, [openPdfPage, previewableCitations, sessionId])
 
   const handleOpenCitationMarker = useCallback((index: number) => {
     const citation = message.citations?.find((item) => item.index === index)
     if (citation) handleOpenCitation(citation)
   }, [handleOpenCitation, message.citations])
-
-  const closeCitationPreview = useCallback(() => setPreviewEvidenceIndex(null), [])
-  const navigateCitationPreview = useCallback((direction: -1 | 1) => {
-    const next = previewableCitations[activePreviewPosition + direction]
-    if (next) setPreviewEvidenceIndex(next.index)
-  }, [activePreviewPosition, previewableCitations])
 
   if (isUser) {
     return (
@@ -173,19 +204,17 @@ export function MessageItem({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
-      {/* 1. Reasoning CoT disclosure row */}
-      {isStreamingTail && (message.reasoning || message.isThinking) && (
+      {/* 1. Safe progress updates (kept collapsed after completion) */}
+      {message.isThinking && (
         <ReasoningRow
           text={message.reasoning || ''}
           running={isStreamingTail && !!message.isThinking}
         />
       )}
 
-      {/* 2. Tool Execution Steps */}
-      {isStreamingTail && message.steps && message.steps.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {message.steps.map(renderStepBlock)}
-        </div>
+      {/* 2. Tool Execution Steps (visible live while streaming, collapsible after completion) */}
+      {message.steps && message.steps.length > 0 && (
+        <StepsAccordion steps={message.steps} streaming={isStreamingTail} />
       )}
 
       {/* 3. Assistant Markdown Content */}
@@ -226,13 +255,6 @@ export function MessageItem({
       <DocumentPreviewModal
         documentId={previewDocId}
         onClose={() => setPreviewDocId(null)}
-      />
-      <CitationPreviewModal
-        citation={activePreviewCitation}
-        position={activePreviewPosition}
-        total={previewableCitations.length}
-        onClose={closeCitationPreview}
-        onNavigate={navigateCitationPreview}
       />
     </div>
   )

@@ -596,11 +596,41 @@ export const IconPauseOutline16 = ({ size = 16, className }: IconProps) => (
 export const IconFullscreenOutline16 = ({ size = 16, className }: IconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
-      d="M2.58875 12.3407L6.59167 8.33777L7.66296 9.40808L3.66003 13.411H7.99988V14.8065H3.05457C2.02633 14.8065 1.19324 13.9734 1.19324 12.9452V7.99988H2.58875V12.3407Z"
+      d="M1.5 6V3.5C1.5 2.39543 2.39543 1.5 3.5 1.5H6V2.9H3.5C3.16863 2.9 2.9 3.16863 2.9 3.5V6H1.5Z"
       fill="currentColor"
     />
     <path
-      d="M12.9452 1.19324C13.9734 1.19324 14.8065 2.02633 14.8065 3.05457V7.99988H13.411V3.66003L9.40808 7.66296L8.33777 6.59167L12.3407 2.58875H7.99988V1.19324H12.9452Z"
+      d="M10 1.5H12.5C13.6046 1.5 14.5 2.39543 14.5 3.5V6H13.1V3.5C13.1 3.16863 12.8314 2.9 12.5 2.9H10V1.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M14.5 10V12.5C14.5 13.6046 13.6046 14.5 12.5 14.5H10V13.1H12.5C12.8314 13.1 13.1 12.8314 13.1 12.5V10H14.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M6 14.5H3.5C2.39543 14.5 1.5 13.6046 1.5 12.5V10H2.9V12.5C2.9 12.8314 3.16863 13.1 3.5 13.1H6V14.5Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
+/** ic_ds_exit_fullscreen_outline_16 */
+export const IconExitFullscreenOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M5.5 1.5V3.5C5.5 4.60457 4.60457 5.5 3.5 5.5H1.5V4.1H3.5C3.83137 4.1 4.1 3.83137 4.1 3.5V1.5H5.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M10.5 1.5V3.5C10.5 4.60457 11.3954 5.5 12.5 5.5H14.5V4.1H12.5C12.1686 4.1 11.9 3.83137 11.9 3.5V1.5H10.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M10.5 14.5V12.5C10.5 11.3954 11.3954 10.5 12.5 10.5H14.5V11.9H12.5C12.1686 11.9 11.9 12.1686 11.9 12.5V14.5H10.5Z"
+      fill="currentColor"
+    />
+    <path
+      d="M5.5 14.5V12.5C5.5 11.3954 4.60457 10.5 3.5 10.5H1.5V11.9H3.5C3.83137 11.9 4.1 12.1686 4.1 12.5V14.5H5.5Z"
       fill="currentColor"
     />
   </svg>
@@ -896,4 +926,26 @@ export const IconLogoutOutline16 = ({ size = 16, className }: IconProps) => (
     <path d="M5.5 8H13.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
   </svg>
 )
+
+/** ic_ds_pin_fill_12 — pinned session indicator */
+export const IconPinFill12 = ({ size = 12, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M9.822 1.724a.75.75 0 0 1 1.06 0l3.394 3.394a.75.75 0 0 1-.27 1.24l-2.61.98-.884 2.65a.75.75 0 0 1-1.243.296L7.024 8.04l-3.99 3.99a.75.75 0 1 1-1.06-1.06l3.99-3.99L3.72 4.734a.75.75 0 0 1 .296-1.243l2.65-.884.98-2.61a.75.75 0 0 1 .176-.273Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
+/** ic_ds_fork_circle_14 — circled 'f' indicator for forked/worker sessions */
+export const IconForkCircle14 = ({ size = 14, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="7" cy="7" r="5.6" stroke="currentColor" strokeWidth="1.15" />
+    <path
+      d="M7.95 4.25c-.78 0-1.2.45-1.2 1.23v.62H5.6v.95h1.15v3.2h1.05v-3.2h1.05v-.95H7.8v-.55c0-.32.16-.48.5-.48h.55v-.82h-.9Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
 

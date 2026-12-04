@@ -840,7 +840,6 @@ export async function streamChatMessage(
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
-    let inThinkTag = false
     let currentEventName = ''
     let currentDataStr = ''
     let streamFailed = false
@@ -871,15 +870,14 @@ export async function streamChatMessage(
           return
         }
 
-        // 2. Planning & CoT Reasoning Events
-        if (eventName === 'agent.plan' || eventName === 'agent.thinking' || data.event === 'thinking') {
-          if (data.status === 'started') {
+        // 2. Safe progress updates
+        if (eventName === 'agent.plan' || eventName === 'agent.thinking') {
+          if (typeof data.content === 'string' && data.content) {
+            callbacks.onThinkingChunk?.(`${data.content}\n`)
+          } else if (eventName === 'agent.plan' && data.status === 'started') {
             callbacks.onThinkingChunk?.('Đang phân tích câu hỏi và lập kế hoạch truy vấn...\n')
-          } else if (data.plan) {
-            callbacks.onThinkingChunk?.(data.plan + '\n')
-            callbacks.onThinkingDone?.()
-          } else if (data.content) {
-            callbacks.onThinkingChunk?.(data.content)
+          } else if (eventName === 'agent.plan' && data.status === 'completed') {
+            callbacks.onThinkingChunk?.('Đang tìm và đối chiếu tài liệu...\n')
           }
           return
         }
@@ -960,9 +958,12 @@ export async function streamChatMessage(
 
         // 6. Debugging / Self-Correction Event
         if (eventName === 'agent.debugging' || eventName === 'agent.validating_citations') {
-          const retryCount = data.retry_count || 1
-          const errMsg = data.error || 'Đối soát trích dẫn...'
-          callbacks.onThinkingChunk?.(`\n[Đối soát chất lượng #${retryCount}]: ${errMsg}\n`)
+          const progress = eventName === 'agent.debugging'
+            ? 'Đang điều chỉnh câu trả lời để bám sát nguồn...'
+            : data.status === 'completed'
+              ? 'Nguồn đã được đối chiếu; đang hoàn thiện câu trả lời...'
+              : 'Đang đối chiếu câu trả lời với nguồn...'
+          callbacks.onThinkingChunk?.(`\n${progress}\n`)
           return
         }
 
@@ -978,24 +979,7 @@ export async function streamChatMessage(
           const contentDelta: string = data.content ?? data.choices?.[0]?.delta?.content ?? ''
 
           if (contentDelta) {
-            if (contentDelta.includes('<think>')) {
-              inThinkTag = true
-              const parts = contentDelta.split('<think>')
-              if (parts[0]) callbacks.onContentChunk?.(parts[0])
-              if (parts[1]) callbacks.onThinkingChunk?.(parts[1])
-            } else if (contentDelta.includes('</think>')) {
-              inThinkTag = false
-              const parts = contentDelta.split('</think>')
-              if (parts[0]) callbacks.onThinkingChunk?.(parts[0])
-              callbacks.onThinkingDone?.()
-              if (parts[1]) callbacks.onContentChunk?.(parts[1])
-            } else if (inThinkTag) {
-              callbacks.onThinkingChunk?.(contentDelta)
-            } else {
-              callbacks.onContentChunk?.(contentDelta)
-            }
-          } else if (data.choices?.[0]?.delta?.reasoning_content) {
-            callbacks.onThinkingChunk?.(data.choices[0].delta.reasoning_content)
+            callbacks.onContentChunk?.(contentDelta)
           }
           return
         }
@@ -1007,12 +991,23 @@ export async function streamChatMessage(
           }
           callbacks.onThinkingDone?.()
 
+          const stageTimingsMs: Record<string, number> = {}
+          const rawStageTimings = data.stage_timings_ms
+          if (rawStageTimings && typeof rawStageTimings === 'object' && !Array.isArray(rawStageTimings)) {
+            for (const [stage, durationMs] of Object.entries(rawStageTimings)) {
+              if (typeof durationMs === 'number' && Number.isFinite(durationMs)) {
+                stageTimingsMs[stage] = durationMs
+              }
+            }
+          }
+
           const stats: MessageStats = {
             durationMs: data.duration_ms,
             tokens: data.prompt_tokens && data.completion_tokens
               ? data.prompt_tokens + data.completion_tokens
               : data.total_tokens || 0,
             tps: data.tps,
+            stageTimingsMs: Object.keys(stageTimingsMs).length > 0 ? stageTimingsMs : undefined,
           }
 
           const rawCitations = data.citations || []
@@ -1147,8 +1142,6 @@ async function runMockStreamingEngine(
     }
     await new Promise(r => setTimeout(r, 60))
   }
-  callbacks.onThinkingDone?.()
-
   const sampleStep: ToolStep = {
     id: 'step-rag',
     title: 'Vector Retrieval: Tìm thấy 3 đoạn văn bản liên quan trong Project',
@@ -1181,5 +1174,6 @@ Bạn có thể tiếp tục hỏi thêm về các tài liệu khác trong dự 
     await new Promise(r => setTimeout(r, 12))
   }
 
+  callbacks.onThinkingDone?.()
   callbacks.onDone?.()
 }

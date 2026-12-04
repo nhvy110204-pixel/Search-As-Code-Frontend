@@ -3,11 +3,6 @@ import { DisclosureRow } from '@/components/ui/DisclosureRow'
 import { IconThinkOutline14 } from '@/components/ui/icons'
 import css from './ReasoningRow.module.css'
 
-function firstLine(text: string): string {
-  const newline = text.indexOf('\n')
-  return newline === -1 ? text : text.slice(0, newline)
-}
-
 function latestLine(text: string): string {
   const visible = text.trimEnd()
   const newline = visible.lastIndexOf('\n')
@@ -20,13 +15,10 @@ export interface ReasoningRowProps {
   title?: string
 }
 
-/**
- * Render assistant reasoning block as the collapsible Thinking disclosure row.
- */
-export function ReasoningRow({ text, running = false, title = 'Suy nghĩ' }: ReasoningRowProps) {
+export function ReasoningRow({ text, running = false, title = 'Tiến độ' }: ReasoningRowProps) {
   const [expanded, setExpanded] = useState(false)
   const summaryRef = useRef<HTMLSpanElement>(null)
-  const summary = running ? latestLine(text) : firstLine(text)
+  const summary = latestLine(text)
 
   useEffect(() => {
     const element = summaryRef.current
@@ -44,7 +36,7 @@ export function ReasoningRow({ text, running = false, title = 'Suy nghĩ' }: Rea
         titleClassName={css.title}
         chevronClassName={css.chevron}
         icon={<IconThinkOutline14 size={14} />}
-        title={running ? `${title} (đang suy nghĩ...)` : `${title} (${Math.ceil(text.length / 4)} tokens)`}
+        title={running ? `${title} (đang xử lý...)` : `${title} (hoàn tất)`}
         open={expanded}
         expandable
         expandOnRowClick

@@ -3,11 +3,6 @@ import { DisclosureRow, IconThinkOutline14 } from '@/components/ui'
 import { useThrottledVisualUpdate } from './use-throttled-visual-update'
 import css from './ReasoningRow.module.css'
 
-function firstLine(text: string): string {
-  const newline = text.indexOf('\n')
-  return newline === -1 ? text : text.slice(0, newline)
-}
-
 function latestLine(text: string): string {
   const visible = text.trimEnd()
   const newline = visible.lastIndexOf('\n')
@@ -23,7 +18,7 @@ export function ReasoningRow({
 }) {
   const [expanded, setExpanded] = useState(false)
   const summaryRef = useRef<HTMLSpanElement>(null)
-  const summary = running ? latestLine(text) : firstLine(text)
+  const summary = latestLine(text)
 
   const scheduleSummaryScroll = useThrottledVisualUpdate(() => {
     const element = summaryRef.current
@@ -43,7 +38,7 @@ export function ReasoningRow({
         titleClassName={css.title}
         chevronClassName={css.chevron}
         icon={<IconThinkOutline14 size={14} />}
-        title="Suy nghĩ (Thinking)"
+        title={running ? 'Tiến độ (đang xử lý...)' : 'Tiến độ (hoàn tất)'}
         open={expanded}
         expandable
         expandOnRowClick

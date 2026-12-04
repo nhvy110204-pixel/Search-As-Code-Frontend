@@ -4,6 +4,7 @@
    a 2px active bar. */
 
 .root {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -236,27 +237,39 @@
   display: none;
 }
 
-.sessionLogButton {
+.panelToggleButton {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 14px;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 20px;
   cursor: pointer;
-  transition: all var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 
-.sessionLogButton:hover {
+.panelToggleButton:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
-  border-color: var(--dsw-alias-border-l3);
+}
+
+.panelToggleHidden {
+  visibility: hidden;
+}
+
+.panelToggleIcon {
+  transform: scaleX(-1);
+}
+
+.heroPanelToggle {
+  position: absolute;
+  top: 12px;
+  right: 20px;
+  z-index: 8;
 }
 
 .tabs {
@@ -408,15 +421,6 @@
 
   .crumbs {
     max-width: 200px;
-  }
-
-  .sessionLogButton span {
-    display: none;
-  }
-
-  .sessionLogButton {
-    padding: 0 8px;
-    height: 26px;
   }
 
   .tabs {

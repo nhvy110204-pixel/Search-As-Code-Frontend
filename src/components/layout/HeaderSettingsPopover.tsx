@@ -2,13 +2,13 @@ import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Languages, Flag } from 'lucide-react'
 import {
-  IconSettingsOutline16, IconLightOutline16, IconDarkOutline16, IconFollowsystemOutline16,
+  IconEllipsisOutline16, IconDownloadOutline16, IconLightOutline16, IconDarkOutline16, IconFollowsystemOutline16,
   Tooltip
 } from '@/components/ui'
 import { useThemeStore } from '@/store/useThemeStore'
 import css from './HeaderSettingsPopover.module.css'
 
-export function HeaderSettingsPopover() {
+export function HeaderSettingsPopover({ onDownloadSessionLog }: { onDownloadSessionLog?: () => void }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   const [lang, setLang] = useState<'vi' | 'en'>('vi')
@@ -70,11 +70,11 @@ export function HeaderSettingsPopover() {
           ref={triggerRef}
           type="button"
           className={css.settingsTrigger}
-          aria-label="Cài đặt giao diện"
+          aria-label="Mở menu tùy chọn"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
         >
-          <IconSettingsOutline16 size={16} />
+          <IconEllipsisOutline16 size={16} />
         </button>
       </Tooltip>
 
@@ -126,6 +126,23 @@ export function HeaderSettingsPopover() {
           </div>
 
           <div className={css.divider} />
+
+          {onDownloadSessionLog && (
+            <>
+              <button
+                type="button"
+                className={css.menuItem}
+                onClick={() => {
+                  onDownloadSessionLog()
+                  setOpen(false)
+                }}
+              >
+                <IconDownloadOutline16 size={16} className={css.itemIcon} />
+                <span className={css.itemLabel}>Tải xuống nhật ký phiên</span>
+              </button>
+              <div className={css.divider} />
+            </>
+          )}
 
           {/* 2. Language Switcher */}
           <button

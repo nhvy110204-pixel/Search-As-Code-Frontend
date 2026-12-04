@@ -7,7 +7,10 @@ import { SettingsModal } from '@/components/settings'
 import { LoginModal } from '@/components/auth/LoginModal'
 import { UserProfileModal } from '@/components/auth/UserProfileModal'
 import { useAuthStore } from '@/store/useAuthStore'
+import { useChatStore } from '@/store/useChatStore'
 import { useViewStore } from '@/store/useViewStore'
+import { RightPanel } from './RightPanel'
+import { useRightPanelStore } from '@/store/useRightPanelStore'
 import css from './AppFrame.module.css'
 
 const SIDEBAR_AUTO_COLLAPSE = 1024
@@ -22,9 +25,13 @@ export function AppFrame() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(260)
   const [dragging, setDragging] = useState(false)
+  const [detailsWidth, setDetailsWidth] = useState(440)
+  const [detailsDragging, setDetailsDragging] = useState(false)
 
   const originX = useRef(0)
   const startWidth = useRef(260)
+  const detailsOriginX = useRef(0)
+  const detailsStartWidth = useRef(440)
   const frameRef = useRef<HTMLDivElement>(null)
 
   // Initialize auth session on mount
@@ -78,26 +85,68 @@ export function AppFrame() {
 
   const { isAuthenticated } = useAuthStore()
   const { currentView } = useViewStore()
+  const panelSessionId = useChatStore((state) =>
+    state.sessions.find((session) => session.id === state.activeSessionId)?.id
+      ?? state.sessions[0]?.id
+      ?? null,
+  )
+  const rightPanelOpen = useRightPanelStore((state) =>
+    panelSessionId ? state.bySession[panelSessionId]?.isOpen ?? false : false,
+  )
+  const rightPanelFullscreen = useRightPanelStore((state) =>
+    panelSessionId ? state.bySession[panelSessionId]?.isFullscreen ?? false : false,
+  )
+  const closeRightPanel = useRightPanelStore((state) => state.closePanel)
+  const showRightPanel = rightPanelOpen && currentView === 'chat' && panelSessionId !== null
+  const fullscreenLeft = isAuthenticated && !isMobile
+    ? sidebarCollapsed ? 56 : sidebarWidth
+    : 0
+
+  const handleDetailsPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (isMobile) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    detailsOriginX.current = event.clientX
+    detailsStartWidth.current = detailsWidth
+    setDetailsDragging(true)
+  }, [detailsWidth, isMobile])
+
+  const handleDetailsPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    const delta = detailsOriginX.current - event.clientX
+    setDetailsWidth(Math.max(320, Math.min(720, detailsStartWidth.current + delta)))
+  }, [])
+
+  const handleDetailsPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    event.currentTarget.releasePointerCapture(event.pointerId)
+    setDetailsDragging(false)
+  }, [])
+
+  const handleDetailsResizeKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const delta = event.key === 'ArrowLeft' ? 16 : -16
+    setDetailsWidth((width) => Math.max(320, Math.min(720, width + delta)))
+  }, [])
 
   // Grid columns definition:
   // Unauthenticated: 1fr (no sidebar)
   // Authenticated:
   //   Desktop: 56px (rail) or sidebarWidth (expanded) + 1fr (chat)
   //   Mobile: 1fr (chat full width, sidebar is fixed overlay)
-  const gridColumns = !isAuthenticated
-    ? '1fr'
-    : isMobile
-    ? '1fr'
-    : sidebarCollapsed
-    ? '56px 1fr'
-    : `${sidebarWidth}px 1fr`
+  const gridColumns = [
+    ...(isAuthenticated && !isMobile ? [sidebarCollapsed ? '56px' : `${sidebarWidth}px`] : []),
+    'minmax(0, 1fr)',
+    ...(showRightPanel && !isMobile ? [`${detailsWidth}px`] : []),
+  ].join(' ')
 
   return (
     <div
       ref={frameRef}
       className={css.frame}
       style={{ gridTemplateColumns: gridColumns }}
-      data-dragging={dragging || undefined}
+      data-dragging={dragging || detailsDragging || undefined}
     >
       {/* Mobile Drawer Mask */}
       {isMobile && isAuthenticated && (
@@ -145,6 +194,27 @@ export function AppFrame() {
           <ConversationRoot onOpenMobileSidebar={() => setMobileDrawerOpen(true)} isMobile={isMobile} />
         )}
       </div>
+
+      {showRightPanel && panelSessionId !== null && isMobile && (
+        <div
+          className={css.detailsBackdrop}
+          onClick={() => closeRightPanel(panelSessionId)}
+          aria-hidden="true"
+        />
+      )}
+      {showRightPanel && panelSessionId !== null && (
+        <RightPanel
+          sessionId={panelSessionId}
+          width={detailsWidth}
+          fullscreen={rightPanelFullscreen}
+          fullscreenOffset={fullscreenLeft}
+          mobile={isMobile}
+          onResizeStart={handleDetailsPointerDown}
+          onResizeMove={handleDetailsPointerMove}
+          onResizeEnd={handleDetailsPointerUp}
+          onResizeKeyDown={handleDetailsResizeKeyDown}
+        />
+      )}
 
       {/* Settings Modal Layer */}
       <SettingsModal />

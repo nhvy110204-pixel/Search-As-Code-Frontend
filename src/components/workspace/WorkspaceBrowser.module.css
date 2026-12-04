@@ -37,6 +37,11 @@
 
 .iconButton:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.iconButtonActive {
+  color: var(--dsw-alias-state-business-primary, #3b82f6);
 }
 
 /* Section header: title, an inline search control, and the two trailing
@@ -265,16 +270,9 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 60px;
+  gap: 2px;
   opacity: 1;
-  overflow: hidden;
   visibility: visible;
-  transition:
-    max-width 180ms var(--ds-ease-in-out),
-    opacity 120ms var(--ds-ease-in-out),
-    transform 180ms var(--ds-ease-in-out),
-    visibility 0s linear;
 }
 
 .headerActionsHidden {
@@ -531,7 +529,15 @@
 }
 
 .groupSection + .groupSection {
-  margin-top: 4px;
+  margin-top: 2px;
+}
+
+.groupChildren {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  margin-bottom: 4px;
 }
 
 .sessionOverflowButton {
@@ -539,10 +545,11 @@
   height: 28px;
   border: none;
   border-radius: 8px;
-  padding: 0 12px 0 28px;
+  padding: 0 12px 0 30px;
   background: transparent;
   cursor: pointer;
   text-align: left;
+  font-family: var(--dsw-font-family);
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }

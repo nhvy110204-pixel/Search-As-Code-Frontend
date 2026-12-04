@@ -18,14 +18,9 @@
   font-size: 12px;
 }
 
-/* Generated planner code is diagnostic detail: keep the message visible but
-   visually secondary, with a compact independently scrollable preview. */
+/* Generated planner code is diagnostic detail with a compact scrollable preview. */
 .generatedCode {
   --dsl-terminal-output-max-height: 176px;
-}
-
-.generatedCodeOutput {
-  opacity: 0.56;
 }
 
 .userStack {

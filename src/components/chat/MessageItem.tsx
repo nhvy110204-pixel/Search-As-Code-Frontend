@@ -21,7 +21,10 @@ export interface MessageItemProps {
 
 function renderStepBlock(step: ToolStep) {
   switch (step.type) {
-    case 'terminal':
+    case 'terminal': {
+      const isGeneratedCode = step.id.startsWith('step-code-')
+      const isSandboxOutput = step.id.startsWith('step-exec-')
+      const isAgentOutput = isGeneratedCode || isSandboxOutput
       return (
         <TerminalBlock
           key={step.id}
@@ -29,8 +32,11 @@ function renderStepBlock(step: ToolStep) {
           output={step.output}
           running={step.status === 'running'}
           exitCode={step.status === 'error' ? 1 : 0}
+          outputDimmed={isAgentOutput}
+          copyable={!isAgentOutput}
         />
       )
+    }
     case 'diff':
       return (
         <DiffBlock
@@ -116,8 +122,8 @@ export const MessageItem = memo(function MessageItem({
         </div>
 
         <div className={css.assistantBody}>
-          {/* 1. CoT Thinking / Reasoning Collapsible */}
-          {message.reasoning && (
+          {/* 1. Safe progress updates */}
+          {message.isThinking && message.reasoning && (
             <ReasoningRow
               text={message.reasoning}
               running={isStreamingTail && message.isThinking}

@@ -167,6 +167,10 @@
   overflow-y: auto;
 }
 
+.output[data-dimmed] {
+  opacity: 0.56;
+}
+
 /* Both output scrollbars (vertical cap, horizontal pre overflow) float 2px
    off the card edge: a transparent border clips the thumb inward so it never
    hugs the rounded corner. */

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import {
-  IconChevronDownOutline14, FishLogo, Menu, Tooltip,
+  IconChevronDownOutline14, BrandWordmark, Menu, Tooltip,
   IconFolderClose16, IconFolderOpen16, IconSettingsOutline14, IconBrowseOutline16,
   IconSendOutline16, IconCodeOutline16, IconSparkle16, IconAgentPresetOutline16,
   IconThinkOutline16, IconChecklistOutline14,
@@ -109,13 +109,12 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
   return (
     <div className={css.root}>
       <div className={css.stack}>
-        {/* Title Headline with Fish Logo */}
+        {/* Title Headline with VAI HARNESS Logo */}
         <div className={css.headline}>
           <span className={css.fishHitbox}>
-            <FishLogo className={css.fish} size={30} />
+            <BrandWordmark className={css.fish} size={60} />
           </span>
           <span className={css.headlineText}>Tôi có thể giúp gì cho bạn?</span>
-          <span className={css.previewBadge}>RAG</span>
         </div>
 
         <div className={css.body}>

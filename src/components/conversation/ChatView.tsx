@@ -9,6 +9,7 @@ const FOLLOW_THRESHOLD = 48
 
 export interface ChatViewProps {
   messages: ChatMessage[]
+  sessionId?: string
   isStreaming: boolean
   onFeedback: (messageId: string, val: 'like' | 'dislike' | null) => void
   onOpenImage?: (url: string) => void
@@ -16,6 +17,7 @@ export interface ChatViewProps {
 
 export function ChatView({
   messages,
+  sessionId,
   isStreaming,
   onFeedback,
   onOpenImage,
@@ -249,6 +251,7 @@ export function ChatView({
               >
                 <MessageItem
                   message={msg}
+                  sessionId={sessionId}
                   isStreamingTail={isLast && isStreaming}
                   onFeedback={(val) => onFeedback(msg.id, val)}
                   onOpenImage={onOpenImage}

@@ -55,18 +55,18 @@ export interface TerminalBlockLabels {
 }
 
 const DEFAULT_LABELS: TerminalBlockLabels = {
-  signal: signal => `信号 ${signal}`,
-  exitCode: exitCode => `退出码 ${exitCode}`,
-  running: '运行中',
-  failed: '失败',
-  done: '已完成',
-  copy: '复制',
-  copied: '复制成功',
-  noOutput: '无输出',
-  collapseAria: '收起输出',
-  collapse: '收起',
-  expandAria: hidden => `展开其余 ${hidden} 行输出`,
-  expand: hidden => `… 其余 ${hidden} 行`,
+  signal: signal => `Tín hiệu ${signal}`,
+  exitCode: exitCode => `Mã thoát ${exitCode}`,
+  running: 'Đang chạy',
+  failed: 'Thất bại',
+  done: 'Hoàn tất',
+  copy: 'Sao chép',
+  copied: 'Đã sao chép',
+  noOutput: 'Không có đầu ra',
+  collapseAria: 'Thu gọn đầu ra',
+  collapse: 'Thu gọn',
+  expandAria: hidden => `Hiện thêm ${hidden} dòng đầu ra`,
+  expand: hidden => `… còn ${hidden} dòng`,
 }
 
 export interface TerminalBlockProps {
@@ -90,6 +90,10 @@ export interface TerminalBlockProps {
   className?: string | undefined
   /** Extra class applied only to the scrollable output surface. */
   outputClassName?: string | undefined
+  /** Render the output at reduced emphasis. */
+  outputDimmed?: boolean | undefined
+  /** Whether to show the output copy control. */
+  copyable?: boolean | undefined
   /** Localized display copy; omitted fields keep the built-in defaults. */
   labels?: Partial<TerminalBlockLabels> | undefined
 }
@@ -184,6 +188,8 @@ export function TerminalBlock({
   maxLines = DEFAULT_TERMINAL_MAX_LINES,
   className,
   outputClassName,
+  outputDimmed = false,
+  copyable = true,
   labels,
 }: TerminalBlockProps) {
   const copy = useMemo<TerminalBlockLabels>(
@@ -255,7 +261,7 @@ export function TerminalBlock({
           ))}
         </div>
         {status !== undefined && <Pill className={css.status}>{status}</Pill>}
-        {!running && !empty && (
+        {copyable && !running && !empty && (
           <button type="button" className={css.copyButton} onClick={onCopy}>
             {copied ? copy.copied : copy.copy}
           </button>
@@ -264,7 +270,10 @@ export function TerminalBlock({
       {!running && (empty
         ? <div className={css.empty}>{copy.noOutput}</div>
         : (
-          <div className={clsx(css.output, outputClassName)}>
+          <div
+            className={clsx(css.output, outputClassName)}
+            data-dimmed={outputDimmed ? '' : undefined}
+          >
             {(capped ? lines.slice(0, headLines) : lines).map((line, index) => (
               <div key={index} className={css.line}>{renderLine(line)}</div>
             ))}

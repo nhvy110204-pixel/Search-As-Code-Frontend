@@ -78,7 +78,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 48px;
+  height: 60px;
   padding: 0 8px;
   margin-bottom: 6px;
   box-sizing: border-box;
@@ -103,6 +103,11 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+.brand img {
+  max-width: 100%;
+  height: auto;
 }
 
 .iconButton {
@@ -139,6 +144,11 @@
 
 .collapsed .toggle:hover .railFish {
   display: none;
+}
+
+.railFish {
+  width: 32px;
+  height: 32px;
 }
 
 .collapsed .iconButton {

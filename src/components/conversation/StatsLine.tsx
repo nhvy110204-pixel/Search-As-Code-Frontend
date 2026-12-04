@@ -36,34 +36,20 @@ export const StatsLine = memo(function StatsLine({ stats }: StatsLineProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const [truncated, setTruncated] = useState(false)
 
-  const defaultStats: SessionStats = useMemo(() => stats || {
-    turns: 3,
-    steps: 25,
-    llmMs: 105000, // 1m45s
-    toolMs: 4300,   // 4.3s
-    ttftMs: 10200,
-    ttftSteps: 3,   // 3.4s avg
-    decodeMs: 20500,
-    decodeTokens: 8800, // ~428 tok/s
-    cacheReadTokens: 444000,
-    uncachedInputTokens: 55000,
-    cacheWriteTokens: 0,
-    outputTokens: 8800,
-  }, [stats])
-
   const groups: string[] = useMemo(() => {
+    if (!stats) return []
     const res: string[] = []
-    const s = defaultStats
+    const s = stats
 
     // 1. Turns & Steps
     if (s.turns > 0 || s.steps > 0) {
-      res.push(`${s.turns} turns · ${s.steps} steps`)
+      res.push(`${s.turns} lượt · ${s.steps} bước`)
     }
 
     // 2. LLM & Tool Call Durations
     const durations: string[] = []
     if (s.llmMs > 0) durations.push(`LLM ${formatDuration(s.llmMs)}`)
-    if (s.toolMs > 0) durations.push(`Tool call ${formatDuration(s.toolMs)}`)
+    if (s.toolMs > 0) durations.push(`Tool ${formatDuration(s.toolMs)}`)
     if (durations.length > 0) res.push(durations.join(' · '))
 
     // 3. TTFT & Throughput Speed
@@ -86,11 +72,14 @@ export const StatsLine = memo(function StatsLine({ stats }: StatsLineProps) {
 
     // 5. Input & Output Tokens
     if (billedInput > 0 || (s.outputTokens && s.outputTokens > 0)) {
-      res.push(`Input ${formatTokens(billedInput)} tok · Output ${formatTokens(s.outputTokens || 0)}`)
+      const parts: string[] = []
+      if (billedInput > 0) parts.push(`Input ${formatTokens(billedInput)} tok`)
+      if (s.outputTokens && s.outputTokens > 0) parts.push(`Output ${formatTokens(s.outputTokens)} tok`)
+      if (parts.length > 0) res.push(parts.join(' · '))
     }
 
     return res
-  }, [defaultStats])
+  }, [stats])
 
   const line = groups.join(' | ')
 

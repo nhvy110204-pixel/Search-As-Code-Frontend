@@ -1,0 +1,8 @@
+.logo {
+  transition: filter 160ms ease;
+}
+
+:global([data-theme='dark']) .logo,
+:global(body[data-ds-dark-theme]) .logo {
+  filter: invert(1);
+}

@@ -1,17 +1,18 @@
 .root {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  row-gap: 4px;
   text-align: center;
   max-width: var(--dsh-chat-content-width, 768px);
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: 16px calc(var(--dsh-composer-side-clearance, 16px) + 16px) 6px;
+  padding: 10px calc(var(--dsh-composer-side-clearance, 16px) + 16px) 4px;
   font-size: 12px;
-  line-height: 0px;
+  line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .sep {

@@ -1,51 +1,54 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCloseOutline16, IconSearchOutline16, Modal, Tooltip
+  Button, IconCloseOutline16, IconPersonalizationOutline16, IconProjectAddOutline16,
+  IconSearchOutline16, Menu, Modal, Tooltip,
 } from '@/components/ui'
+import { CreateProjectModal } from '@/components/projects/CreateProjectModal'
 import { useChatStore } from '@/store/useChatStore'
 import { useProjectStore } from '@/store/useProjectStore'
 import { useViewStore } from '@/store/useViewStore'
-import { SessionRow } from './Rows'
+import { ProjectRow, SessionRow, formatCompactTime } from './Rows'
 import type { ChatSession } from '@/types/chat'
 import css from './WorkspaceBrowser.module.css'
 
-function formatSessionTime(timestamp: number): string {
-  const elapsed = Math.max(0, Date.now() - timestamp)
-  const minutes = Math.floor(elapsed / 60_000)
-  if (minutes < 1) return 'Vừa xong'
-  if (minutes < 60) return `${minutes} phút`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} giờ`
-  const days = Math.floor(hours / 24)
-  if (days === 1) return 'Hôm qua'
-  if (days < 7) return `${days} ngày`
-  return new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short' }).format(timestamp)
-}
+const INITIAL_VISIBLE_SESSIONS = 5
+const UNGROUPED_ID = '__ungrouped__'
+
+type SessionFilter = 'all' | 'pinned'
 
 export interface WorkspaceBrowserProps {
   wide?: boolean
-  onOpenAddWorkspace?: () => void
 }
 
 export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
   const {
     sessions,
     activeSessionId,
+    isStreaming,
     selectSession,
     newSession,
     deleteSession,
     forkSession,
     archiveSession,
+    togglePinSession,
     updateSessionTitle,
     fetchSessionsForProject,
   } = useChatStore()
 
-  const { activeProjectId } = useProjectStore()
+  const { projects, activeProjectId, setActiveProject, deleteProject } = useProjectStore()
   const { navigateToChat } = useViewStore()
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all')
+  const [createProjectOpen, setCreateProjectOpen] = useState(false)
+
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
+    activeProjectId ? { [activeProjectId]: true } : {}
+  )
+  const [showAllMap, setShowAllMap] = useState<Record<string, boolean>>({})
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
 
   // Dialog targets
@@ -57,6 +60,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
   useEffect(() => {
     if (activeProjectId) {
       fetchSessionsForProject(activeProjectId)
+      setExpandedIds((prev) => (prev[activeProjectId] ? prev : { ...prev, [activeProjectId]: true }))
     }
   }, [activeProjectId, fetchSessionsForProject])
 
@@ -69,20 +73,65 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     setSearchOpen(false)
   }
 
-  // Filter sessions: only show sessions of active project (or unassigned if no active project)
-  const projectSessions = activeProjectId
-    ? sessions.filter((s) => s.projectId === activeProjectId && !s.isArchived)
-    : sessions.filter((s) => !s.isArchived)
+  const activeSessions = useMemo(() => {
+    return sessions.filter((s) => {
+      if (s.isArchived) return false
+      if (sessionFilter === 'pinned' && !s.isPinned) return false
+      return true
+    })
+  }, [sessions, sessionFilter])
 
-  const filteredSessions = projectSessions.filter((s) =>
-    s.title.toLowerCase().includes(searchQuery.toLowerCase())
+  const projectIdSet = useMemo(() => new Set(projects.map((p) => p.id)), [projects])
+
+  const sortSessions = (list: ChatSession[]) =>
+    [...list].sort((a, b) => {
+      if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1
+      return b.updatedAt - a.updatedAt
+    })
+
+  const ungroupedSessions = useMemo(
+    () => sortSessions(activeSessions.filter((s) => !s.projectId || !projectIdSet.has(s.projectId))),
+    [activeSessions, projectIdSet]
   )
 
-  const handleSelectSession = (sessionId: string) => {
+  const searchFilteredSessions = useMemo(
+    () =>
+      sortSessions(activeSessions).filter((s) =>
+        s.title.toLowerCase().includes(searchQuery.toLowerCase())
+      ),
+    [activeSessions, searchQuery]
+  )
+
+  const handleSelectSession = (sessionId: string, projectId?: string | null) => {
+    if (projectId && projectId !== activeProjectId) {
+      setActiveProject(projectId)
+    }
     selectSession(sessionId)
     navigateToChat()
     setSearchOpen(false)
     setSearchQuery('')
+  }
+
+  const handleNewSession = (projectId: string | null) => {
+    if (projectId) {
+      setActiveProject(projectId)
+      setExpandedIds((prev) => ({ ...prev, [projectId]: true }))
+    } else {
+      setExpandedIds((prev) => ({ ...prev, [UNGROUPED_ID]: true }))
+    }
+    newSession(projectId)
+    navigateToChat()
+  }
+
+  const toggleWorkspace = (id: string, isVirtual: boolean) => {
+    setExpandedIds((prev) => {
+      const nextOpen = !prev[id]
+      if (nextOpen && !isVirtual) {
+        setActiveProject(id)
+        fetchSessionsForProject(id)
+      }
+      return { ...prev, [id]: nextOpen }
+    })
   }
 
   useEffect(() => {
@@ -101,44 +150,52 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
       headless
     >
       <div className={css.searchDialogInner}>
-      <div className={css.searchModalInputWrap}>
-        <IconSearchOutline16 size={18} />
-        <input ref={searchInputRef} type="text" className={css.searchModalInput} placeholder="Tìm kiếm hội thoại..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-        <button type="button" className={css.searchClose} onClick={handleClearSearch} aria-label="Đóng tìm kiếm"><IconCloseOutline16 size={16} /></button>
-      </div>
-      <div className={css.searchResults}>
-        <div className={css.recentHeading}>{searchQuery.trim() ? `Kết quả (${filteredSessions.length})` : 'Gần đây'}</div>
-        {searchQuery.trim() ? (
-          filteredSessions.length ? filteredSessions.map((session) => (
-            <button
-              type="button"
-              key={session.id}
-              className={css.searchResult}
-              onClick={() => handleSelectSession(session.id)}
-            >
-              <span className={css.resultIcon}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h9.5A1.25 1.25 0 0 1 14 3.25v6.5A1.25 1.25 0 0 1 12.75 11H6l-3.5 2.5v-10.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg></span>
-              <span className={css.resultTitle}>{session.title}</span>
-              <span className={css.resultTime}>{formatSessionTime(session.updatedAt)}</span>
-            </button>
-          )) : <div className={css.noSearchResults}>Không tìm thấy cuộc trò chuyện phù hợp.</div>
-        ) : (
-          projectSessions.slice(0, 8).map((session) => (
+        <div className={css.searchModalInputWrap}>
+          <IconSearchOutline16 size={18} />
+          <input
+            ref={searchInputRef}
+            type="text"
+            className={css.searchModalInput}
+            placeholder="Tìm kiếm hội thoại..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <button
+            type="button"
+            className={css.searchClose}
+            onClick={handleClearSearch}
+            aria-label="Đóng tìm kiếm"
+          >
+            <IconCloseOutline16 size={16} />
+          </button>
+        </div>
+        <div className={css.searchResults}>
+          <div className={css.recentHeading}>
+            {searchQuery.trim() ? `Kết quả (${searchFilteredSessions.length})` : 'Gần đây'}
+          </div>
+          {(searchQuery.trim() ? searchFilteredSessions : sortSessions(activeSessions).slice(0, 8)).map((session) => (
             <button
               type="button"
               key={session.id}
               className={clsx(css.searchResult, session.id === activeSessionId && css.searchResultActive)}
-              onClick={() => handleSelectSession(session.id)}
+              onClick={() => handleSelectSession(session.id, session.projectId)}
             >
-              <span className={css.resultIcon}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h9.5A1.25 1.25 0 0 1 14 3.25v6.5A1.25 1.25 0 0 1 12.75 11H6l-3.5 2.5v-10.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg></span>
+              <span className={css.resultIcon}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2 3.25A1.25 1.25 0 0 1 3.25 2h9.5A1.25 1.25 0 0 1 14 3.25v6.5A1.25 1.25 0 0 1 12.75 11H6l-3.5 2.5v-10.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                </svg>
+              </span>
               <span className={css.resultTitle}>{session.title}</span>
-              <span className={css.resultTime}>{formatSessionTime(session.updatedAt)}</span>
+              <span className={css.resultTime}>{formatCompactTime(session.updatedAt)}</span>
             </button>
-          ))
-        )}
-        {!searchQuery.trim() && projectSessions.length === 0 && (
-          <div className={css.noSearchResults}>Chưa có cuộc trò chuyện gần đây.</div>
-        )}
-      </div>
+          ))}
+          {searchQuery.trim() && searchFilteredSessions.length === 0 && (
+            <div className={css.noSearchResults}>Không tìm thấy cuộc trò chuyện phù hợp.</div>
+          )}
+          {!searchQuery.trim() && activeSessions.length === 0 && (
+            <div className={css.noSearchResults}>Chưa có cuộc trò chuyện gần đây.</div>
+          )}
+        </div>
       </div>
     </Modal>
   )
@@ -165,81 +222,143 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     )
   }
 
+  const renderGroup = (
+    id: string,
+    name: string,
+    groupSessions: ChatSession[],
+    isVirtual: boolean,
+    onDelete?: () => void
+  ) => {
+    const isOpen = !!expandedIds[id]
+    const showAll = !!showAllMap[id]
+    const visibleSessions = showAll ? groupSessions : groupSessions.slice(0, INITIAL_VISIBLE_SESSIONS)
+    const remainingCount = groupSessions.length - visibleSessions.length
+
+    return (
+      <div key={id} className={css.groupSection} role="group" aria-label={name}>
+        <ProjectRow
+          workspace={{ id, name }}
+          open={isOpen}
+          active={!isVirtual && activeProjectId === id}
+          isVirtual={isVirtual}
+          onToggle={() => toggleWorkspace(id, isVirtual)}
+          onNewSession={() => handleNewSession(isVirtual ? null : id)}
+          onDelete={onDelete}
+        />
+
+        {isOpen && (
+          <div className={css.groupChildren}>
+            {visibleSessions.map((session) => (
+              <SessionRow
+                key={session.id}
+                session={session}
+                selected={session.id === activeSessionId}
+                isRunning={isStreaming && session.id === activeSessionId}
+                isEditing={editingSessionId === session.id}
+                onSelect={() => handleSelectSession(session.id, isVirtual ? null : id)}
+                onRename={() => {
+                  setRenameSessionTarget(session)
+                  setRenameSessionDraft(session.title)
+                }}
+                onPin={() => togglePinSession(session.id)}
+                onFork={() => forkSession(session.id)}
+                onArchive={() => archiveSession(session.id)}
+                onDelete={() => deleteSession(session.id)}
+                onSaveRename={(title) => {
+                  updateSessionTitle(session.id, title)
+                  setEditingSessionId(null)
+                }}
+                onCancelRename={() => setEditingSessionId(null)}
+              />
+            ))}
+
+            {remainingCount > 0 && (
+              <button
+                type="button"
+                className={css.sessionOverflowButton}
+                onClick={() => setShowAllMap((prev) => ({ ...prev, [id]: true }))}
+              >
+                Show {remainingCount} more sessions
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className={css.root}>
-      {/* 1. Section Header: Title "Gần đây" + Expandable Search */}
+      {/* 1. Workspaces Header */}
       <div className={css.sectionHeader}>
-        <span className={css.sectionLabel}>Gần đây</span>
-        <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>
-          <button type="button" className={css.searchButton} onClick={handleStartSearch} aria-label="Tìm kiếm hội thoại">
-            <IconSearchOutline16 size={16} />
-          </button>
-        </Tooltip>
+        <span className={css.sectionLabel}>Workspaces</span>
+
+        <div className={css.headerActions}>
+          <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>
+            <button
+              type="button"
+              className={css.iconButton}
+              onClick={handleStartSearch}
+              aria-label="Tìm kiếm hội thoại"
+            >
+              <IconSearchOutline16 size={15} />
+            </button>
+          </Tooltip>
+
+          <Menu
+            open={filterOpen}
+            portal={true}
+            side="bottom"
+            align="end"
+            anchor={
+              <Tooltip label="Lọc hội thoại" delayMs={500}>
+                <button
+                  type="button"
+                  className={clsx(css.iconButton, sessionFilter !== 'all' && css.iconButtonActive)}
+                  onClick={() => setFilterOpen((v) => !v)}
+                  aria-label="Lọc hội thoại"
+                >
+                  <IconPersonalizationOutline16 size={15} />
+                </button>
+              </Tooltip>
+            }
+            onClose={() => setFilterOpen(false)}
+            onSelect={(id) => {
+              setFilterOpen(false)
+              setSessionFilter(id as SessionFilter)
+            }}
+            items={[
+              { id: 'all', label: sessionFilter === 'all' ? '✓ Tất cả hội thoại' : 'Tất cả hội thoại' },
+              { id: 'pinned', label: sessionFilter === 'pinned' ? '✓ Chỉ đã ghim' : 'Chỉ đã ghim' },
+            ]}
+          />
+
+          <Tooltip label="Tạo Workspace mới" delayMs={500}>
+            <button
+              type="button"
+              className={css.iconButton}
+              onClick={() => setCreateProjectOpen(true)}
+              aria-label="Tạo Workspace mới"
+            >
+              <IconProjectAddOutline16 size={15} />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
-      {/* 2. Scrolling Tree / List Area */}
+      {/* 2. Scrolling Tree Area */}
       <div className={css.treeBody}>
-        <div className={css.list}>
-          {searchQuery.trim() ? (
-            <div className={css.flatList}>
-              <div className={css.searchStatus}>
-                Kết quả ({filteredSessions.length})
-              </div>
-              {filteredSessions.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  selected={session.id === activeSessionId}
-                  isEditing={editingSessionId === session.id}
-                  onSelect={() => handleSelectSession(session.id)}
-                  onRename={() => {
-                    setRenameSessionTarget(session)
-                    setRenameSessionDraft(session.title)
-                  }}
-                  onFork={() => forkSession(session.id)}
-                  onArchive={() => archiveSession(session.id)}
-                  onDelete={() => deleteSession(session.id)}
-                  onSaveRename={(title) => {
-                    updateSessionTitle(session.id, title)
-                    setEditingSessionId(null)
-                  }}
-                  onCancelRename={() => setEditingSessionId(null)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className={css.flatList}>
-              {filteredSessions.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  selected={session.id === activeSessionId}
-                  isEditing={editingSessionId === session.id}
-                  onSelect={() => handleSelectSession(session.id)}
-                  onRename={() => {
-                    setRenameSessionTarget(session)
-                    setRenameSessionDraft(session.title)
-                  }}
-                  onFork={() => forkSession(session.id)}
-                  onArchive={() => archiveSession(session.id)}
-                  onDelete={() => deleteSession(session.id)}
-                  onSaveRename={(title) => {
-                    updateSessionTitle(session.id, title)
-                    setEditingSessionId(null)
-                  }}
-                  onCancelRename={() => setEditingSessionId(null)}
-                />
-              ))}
+        <div className={css.list} role="tree">
+          {projects.map((project) => {
+            const projectSessions = sortSessions(
+              activeSessions.filter((s) => s.projectId === project.id)
+            )
+            return renderGroup(project.id, project.name, projectSessions, false, () =>
+              deleteProject(project.id)
+            )
+          })}
 
-              {filteredSessions.length === 0 && (
-                <div className={css.empty}>
-                  <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--dsw-alias-label-tertiary)' }}>
-                    Chưa có cuộc trò chuyện nào trong dự án này
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+          {renderGroup(UNGROUPED_ID, 'Ungrouped', ungroupedSessions, true)}
         </div>
 
         {/* Bottom Fade Gradient */}
@@ -247,6 +366,15 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
       </div>
 
       {searchDialog}
+
+      <CreateProjectModal
+        open={createProjectOpen}
+        onClose={() => setCreateProjectOpen(false)}
+        onCreated={(projectId) => {
+          setActiveProject(projectId)
+          setExpandedIds((prev) => ({ ...prev, [projectId]: true }))
+        }}
+      />
 
       {/* Rename Session Modal */}
       <Modal

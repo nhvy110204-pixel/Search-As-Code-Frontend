@@ -25,6 +25,7 @@ export interface MessageStats {
   durationMs?: number
   tokens?: number
   tps?: number
+  stageTimingsMs?: Record<string, number>
 }
 
 export interface SessionStats {
@@ -94,6 +95,8 @@ export interface ChatSession {
   modelId: string
   isPlanMode?: boolean
   isArchived?: boolean
+  isPinned?: boolean
+  forkedFromId?: string | null
   stats?: SessionStats
 }
 

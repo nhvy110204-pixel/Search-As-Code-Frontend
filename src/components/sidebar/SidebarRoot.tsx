@@ -73,7 +73,7 @@ export function SidebarRoot({
             aria-label="RAGFlash AI"
             onClick={handleNewChat}
           >
-            <BrandWordmark />
+            <BrandWordmark size={40} />
           </button>
         )}
 
@@ -84,7 +84,7 @@ export function SidebarRoot({
             aria-label={collapsed ? 'Mở rộng' : 'Thu gọn'}
             onClick={onToggleCollapse}
           >
-            {!wide && <FishLogo className={css.railFish} size={24} />}
+            {!wide && <FishLogo className={css.railFish} size={32} />}
             <IconPanelLeftOutline16 className={css.panelIcon} size={wide ? 16 : 18} />
           </button>
         </Tooltip>

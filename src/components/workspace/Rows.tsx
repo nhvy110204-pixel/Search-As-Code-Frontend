@@ -1,30 +1,49 @@
 import { useState, useRef } from 'react'
 import clsx from 'clsx'
 import {
-  HoverCard, IconArchiveOutline20, IconBranchOutline16, IconEditOutline16,
-  IconEllipsisOutline16, IconFolderClose16, IconFolderOpen16, IconPlusOutline16,
-  IconTrashOutline16, IconTriangleRightFill14, Menu, Tooltip,
+  IconArchiveOutline20, IconBranchOutline16, IconEditOutline16,
+  IconEllipsisOutline16, IconFolderClose16, IconFolderOpen16, IconForkCircle14,
+  IconLoadingOutline16, IconPinFill12, IconPlusOutline16, IconTrashOutline16,
+  IconTriangleRightFill14, Menu, Tooltip,
 } from '@/components/ui'
-import type { ChatSession, WorkspaceFolder } from '@/types/chat'
+import type { ChatSession } from '@/types/chat'
 import css from './Rows.module.css'
 
+export function formatCompactTime(timestamp: number): string {
+  const elapsed = Math.max(0, Date.now() - timestamp)
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 1) return '1min'
+  if (minutes < 60) return `${minutes}min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}d`
+  const months = Math.floor(days / 30)
+  return `${months}mo`
+}
+
+export interface ProjectRowItem {
+  id: string
+  name: string
+  description?: string | null
+}
+
 export interface ProjectRowProps {
-  workspace: WorkspaceFolder
-  sessionCount: number
+  workspace: ProjectRowItem
   open: boolean
   active: boolean
+  isVirtual?: boolean
   onToggle: () => void
-  onSelect: () => void
   onNewSession: () => void
-  onDelete: () => void
+  onDelete?: () => void
 }
 
 export function ProjectRow({
   workspace,
   open,
   active,
+  isVirtual = false,
   onToggle,
-  onSelect,
   onNewSession,
   onDelete,
 }: ProjectRowProps) {
@@ -34,8 +53,24 @@ export function ProjectRow({
   const handleSelect = (id: string) => {
     setMenuOpen(false)
     if (id === 'new') onNewSession()
-    if (id === 'delete') onDelete()
+    if (id === 'delete' && onDelete) onDelete()
   }
+
+  const menuItems = [
+    {
+      id: 'new',
+      label: 'New Session',
+      icon: <IconPlusOutline16 size={14} />,
+    },
+    ...(onDelete && !isVirtual
+      ? [{
+          id: 'delete',
+          label: 'Xóa workspace',
+          icon: <IconTrashOutline16 size={14} style={{ color: 'var(--dsw-alias-state-error-primary)' }} />,
+          danger: true,
+        }]
+      : []),
+  ]
 
   return (
     <div
@@ -51,27 +86,25 @@ export function ProjectRow({
         />
       </span>
 
-      <span className={clsx(css.slot, css.folder, active && css.folderActive)}>
+      <span className={clsx(css.slot, css.folder, (open || active) && css.folderActive)}>
         {open ? <IconFolderOpen16 size={16} /> : <IconFolderClose16 size={16} />}
       </span>
 
       <div className={css.projectText}>
-        <Tooltip label={workspace.path} delayMs={300}>
-          <span className={css.title}>
-            {workspace.name}
-          </span>
-        </Tooltip>
+        <span className={css.title}>
+          {workspace.name}
+        </span>
       </div>
 
       <div className={css.rowActions} onClick={(e) => e.stopPropagation()}>
-        <Tooltip label="Tạo phiên chat mới" delayMs={300}>
+        <Tooltip label="New Session" delayMs={300}>
           <button
             type="button"
             className={css.iconButton}
             onClick={onNewSession}
-            aria-label="Tạo phiên chat mới trong thư mục này"
+            aria-label="New Session"
           >
-            <IconPlusOutline16 size={16} />
+            <IconPlusOutline16 size={15} />
           </button>
         </Tooltip>
 
@@ -81,33 +114,21 @@ export function ProjectRow({
           side="right"
           align="start"
           anchor={
-            <Tooltip label="Tùy chọn thư mục" delayMs={300}>
+            <Tooltip label="Tùy chọn" delayMs={300}>
               <button
                 ref={menuAnchor}
                 type="button"
                 className={css.iconButton}
                 onClick={() => setMenuOpen((v) => !v)}
-                aria-label="Tùy chọn thư mục"
+                aria-label="Tùy chọn workspace"
               >
-                <IconEllipsisOutline16 size={16} />
+                <IconEllipsisOutline16 size={15} />
               </button>
             </Tooltip>
           }
           onClose={() => setMenuOpen(false)}
           onSelect={handleSelect}
-          items={[
-            {
-              id: 'new',
-              label: 'Phiên chat mới',
-              icon: <IconPlusOutline16 size={14} />,
-            },
-            {
-              id: 'delete',
-              label: 'Xóa thư mục',
-              icon: <IconTrashOutline16 size={14} style={{ color: 'var(--dsw-alias-state-error-primary)' }} />,
-              danger: true,
-            },
-          ]}
+          items={menuItems}
         />
       </div>
     </div>
@@ -117,9 +138,11 @@ export function ProjectRow({
 export interface SessionRowProps {
   session: ChatSession
   selected: boolean
+  isRunning?: boolean
   isEditing?: boolean
   onSelect: () => void
   onRename: () => void
+  onPin?: () => void
   onFork: () => void
   onArchive: () => void
   onDelete: () => void
@@ -130,9 +153,11 @@ export interface SessionRowProps {
 export function SessionRow({
   session,
   selected,
+  isRunning = false,
   isEditing = false,
   onSelect,
   onRename,
+  onPin,
   onFork,
   onArchive,
   onDelete,
@@ -151,6 +176,7 @@ export function SessionRow({
   const handleSelect = (id: string) => {
     setMenuOpen(false)
     if (id === 'rename') onRename()
+    else if (id === 'pin') onPin?.()
     else if (id === 'fork') onFork()
     else if (id === 'archive') onArchive()
     else if (id === 'delete') onDelete()
@@ -162,6 +188,14 @@ export function SessionRow({
       onClick={onSelect}
       role="treeitem"
     >
+      <span className={css.statusSlot}>
+        {isRunning ? (
+          <IconLoadingOutline16 size={14} className={css.runningIcon} />
+        ) : session.forkedFromId ? (
+          <IconForkCircle14 size={14} className={css.forkIcon} />
+        ) : null}
+      </span>
+
       {isEditing ? (
         <input
           type="text"
@@ -175,6 +209,13 @@ export function SessionRow({
         />
       ) : (
         <span className={css.title}>{session.title}</span>
+      )}
+
+      {!isEditing && (
+        <span className={css.trailingMeta}>
+          <span className={css.time}>{formatCompactTime(session.updatedAt)}</span>
+          {session.isPinned && <IconPinFill12 size={11} className={css.pinIcon} />}
+        </span>
       )}
 
       <div className={css.rowActions} onClick={(e) => e.stopPropagation()}>
@@ -204,6 +245,13 @@ export function SessionRow({
               label: 'Đổi tên',
               icon: <IconEditOutline16 size={14} />,
             },
+            ...(onPin
+              ? [{
+                  id: 'pin',
+                  label: session.isPinned ? 'Bỏ ghim' : 'Ghim hội thoại',
+                  icon: <IconPinFill12 size={14} />,
+                }]
+              : []),
             {
               id: 'fork',
               label: 'Tạo nhánh (Fork)',

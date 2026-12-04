@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import clsx from 'clsx'
+import type { SessionStats } from '@/types/chat'
 import {
   Tooltip, BrandWordmark, FishLogo,
-  IconFolderClose16, IconFolderOpen16, IconDownloadOutline16
+  IconFolderClose16, IconFolderOpen16, IconPanelLeftOutline16
 } from '@/components/ui'
 import { useChatStore } from '@/store/useChatStore'
+import { useRightPanelStore } from '@/store/useRightPanelStore'
 import { useProjectStore } from '@/store/useProjectStore'
 import { useViewStore } from '@/store/useViewStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
@@ -55,6 +57,49 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0]
   const messages = activeSession?.messages || []
   const isHero = messages.length === 0
+  const isRightPanelOpen = useRightPanelStore((state) =>
+    activeSession ? state.bySession[activeSession.id]?.isOpen ?? false : false,
+  )
+  const toggleRightPanel = useRightPanelStore((state) => state.togglePanel)
+  const renderRightPanelToggle = (hero = false) => activeSession && (
+    <Tooltip label="Mở khung nguồn" delayMs={300}>
+      <button
+        type="button"
+        className={clsx(
+          css.panelToggleButton,
+          hero && css.heroPanelToggle,
+          isRightPanelOpen && css.panelToggleHidden,
+        )}
+        onClick={() => toggleRightPanel(activeSession.id)}
+        aria-label="Mở khung nguồn"
+        aria-expanded={isRightPanelOpen}
+        disabled={isRightPanelOpen}
+      >
+        <IconPanelLeftOutline16 size={16} className={css.panelToggleIcon} />
+      </button>
+    </Tooltip>
+  )
+
+  const computedSessionStats = useMemo<SessionStats | undefined>(() => {
+    const userTurns = messages.filter((m) => m.role === 'user').length
+    const assistantMsgs = messages.filter((m) => m.role === 'assistant' && m.stats)
+    const totalSteps = messages.reduce((acc, m) => acc + (m.steps?.length || 0), 0)
+    if (userTurns === 0 && totalSteps === 0 && assistantMsgs.length === 0) return undefined
+
+    const llmMs = assistantMsgs.reduce((acc, m) => acc + (m.stats?.durationMs || 0), 0)
+    const outputTokens = assistantMsgs.reduce((acc, m) => acc + (m.stats?.tokens || 0), 0)
+    return {
+      turns: userTurns,
+      steps: totalSteps,
+      llmMs,
+      toolMs: 0,
+      ttftMs: 0,
+      ttftSteps: 0,
+      decodeMs: llmMs,
+      decodeTokens: outputTokens,
+      outputTokens,
+    }
+  }, [messages])
 
   const handleDownloadSessionLog = () => {
     if (!activeSession) return
@@ -153,27 +198,19 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                   </div>
                 )}
               </div>
+              {isHero && renderRightPanelToggle()}
 
               {!isHero && (
                 <div className={css.headerUtilities}>
-                  <HeaderSettingsPopover />
-                  <Tooltip label="Tải xuống toàn bộ nhật ký phiên (Session log)" delayMs={300}>
-                    <button
-                      type="button"
-                      className={css.sessionLogButton}
-                      onClick={handleDownloadSessionLog}
-                      aria-label="Tải xuống nhật ký phiên"
-                    >
-                      <span>Session log</span>
-                      <IconDownloadOutline16 size={13} />
-                    </button>
-                  </Tooltip>
+                  <HeaderSettingsPopover onDownloadSessionLog={handleDownloadSessionLog} />
+                  {activeSession && (isMobile || !isRightPanelOpen) && renderRightPanelToggle()}
                 </div>
               )}
             </div>
           )
         )}
       </header>
+      {isHero && !isMobile && renderRightPanelToggle(true)}
 
       {/* 2. Scroll Body & Views */}
       <div className={css.scrollBody}>
@@ -211,6 +248,7 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
             <div className={css.viewArea}>
               <ChatView
                 messages={messages}
+                sessionId={activeSession?.id}
                 isStreaming={isStreaming}
                 onFeedback={setMessageFeedback}
                 onOpenImage={(url) => setLightboxUrl(url)}
@@ -256,7 +294,7 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                     onSendMessage={sendMessage}
                     onStopStreaming={stopStreaming}
                   />
-                  <StatsLine stats={activeSession?.stats} />
+                  <StatsLine stats={activeSession?.stats ?? computedSessionStats} />
                 </>
               )}
             </div>

@@ -107,11 +107,43 @@
 
 /* Session cell (figma): pad 8, a 16px status slot, then a 4px title gap. */
 .sessionRow {
-  height: 32px;
-  gap: 0;
+  height: 30px;
+  gap: 6px;
+  padding: 0 8px;
   /* Mount fade: session rows appear by unfolding a group (or the tree
      mounting). Stable row keys keep already-visible rows from replaying it. */
   animation: row-in 150ms var(--ds-ease-in-out);
+}
+
+.statusSlot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.runningIcon {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.forkIcon {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.trailingMeta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+.pinIcon {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .sessionRow .title {
@@ -254,6 +286,8 @@
   display: inline-flex;
 }
 
+.sessionRow:hover .trailingMeta,
+.sessionRow.menuOpen .trailingMeta,
 .sessionRow:hover .time,
 .sessionRow.menuOpen .time {
   display: none;
