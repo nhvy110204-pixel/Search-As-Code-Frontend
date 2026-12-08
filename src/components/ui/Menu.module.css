@@ -183,6 +183,14 @@
   white-space: nowrap;
 }
 
+/* Trailing value: a metric that belongs to the row (right-aligned, tertiary). */
+.itemValue {
+  flex: none;
+  font-size: 13px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
 .check {
   flex: none;
   color: var(--dsw-alias-label-primary);

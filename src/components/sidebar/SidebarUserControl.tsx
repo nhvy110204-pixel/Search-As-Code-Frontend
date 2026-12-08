@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Tooltip, Menu, type MenuEntry,
-  IconSettingsOutline14, IconUserOutline16, IconRightUpOutline14, IconSparkle16
+  IconSettingsOutline14, IconUserOutline16, IconRightUpOutline14, IconClockOutline16, IconSparkle16
 } from '@/components/ui'
+import { UsageCard } from '@/components/usage/UsageCard'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { useLlmKeysStore } from '@/store/useLlmKeysStore'
 import css from './SidebarUserControl.module.css'
 
 export interface SidebarUserControlProps {
@@ -21,8 +23,31 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
     logout,
   } = useAuthStore()
   const { openSettings } = useSettingsStore()
+  const { usage, fetchUsage, clearUsage } = useLlmKeysStore()
 
   const [menuOpen, setMenuOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  const userId = user?.id ?? null
+
+  // Usage is per user: drop the previous user's numbers when the account changes.
+  useEffect(() => {
+    clearUsage()
+  }, [userId, clearUsage])
+
+  // The quota row shows a live percentage, so pull fresh numbers with the menu.
+  useEffect(() => {
+    if (!menuOpen || !userId) return
+    void fetchUsage()
+  }, [menuOpen, userId, fetchUsage])
+
+  const closeUsage = useCallback(() => setUsageOpen(false), [])
+
+  const toggleMenu = () => {
+    setUsageOpen(false)
+    setMenuOpen((v) => !v)
+  }
 
   // When not logged in
   if (!isAuthenticated || !user) {
@@ -61,6 +86,11 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
   const displayEmail = user.email || `@${user.username}`
   const initialLetter = displayName.charAt(0).toUpperCase()
 
+  const tokenLimit = usage?.daily_platform_tokens_limit ?? 0
+  const usagePercent = usage && tokenLimit > 0
+    ? Math.min(100, Math.round((usage.daily_platform_tokens / tokenLimit) * 100))
+    : null
+
   const menuItems: MenuEntry[] = [
     {
       id: 'profile',
@@ -71,6 +101,12 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
       id: 'settings',
       label: 'Cài đặt',
       icon: <IconSettingsOutline14 size={15} />,
+    },
+    {
+      id: 'usage',
+      label: 'Mức sử dụng',
+      icon: <IconClockOutline16 size={15} />,
+      value: usagePercent === null ? undefined : `${usagePercent}%`,
     },
     {
       type: 'separator',
@@ -90,6 +126,8 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
       openProfileModal()
     } else if (id === 'settings') {
       openSettings('general')
+    } else if (id === 'usage') {
+      setUsageOpen(true)
     } else if (id === 'logout') {
       logout()
     }
@@ -97,9 +135,10 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
 
   const triggerNode = wide ? (
     <button
+      ref={triggerRef}
       type="button"
       className={clsx(css.userTriggerWide, menuOpen && css.open)}
-      onClick={() => setMenuOpen((v) => !v)}
+      onClick={toggleMenu}
       aria-label="Tài khoản cá nhân"
       aria-expanded={menuOpen}
     >
@@ -125,9 +164,10 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
   ) : (
     <Tooltip label={`${displayName} (${displayEmail})`} delayMs={400} side="right">
       <button
+        ref={triggerRef}
         type="button"
         className={clsx(css.userTriggerRail, menuOpen && css.open)}
-        onClick={() => setMenuOpen((v) => !v)}
+        onClick={toggleMenu}
         aria-label="Tài khoản cá nhân"
         aria-expanded={menuOpen}
       >
@@ -162,6 +202,7 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
         className={clsx(css.menuWrapper, wide && css.menuWrapperWide)}
         portal
       />
+      {usageOpen && <UsageCard anchorRef={triggerRef} onClose={closeUsage} />}
     </div>
   )
 }

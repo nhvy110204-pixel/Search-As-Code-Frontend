@@ -185,6 +185,7 @@ export interface BatchUploadResultItem {
   success: boolean
   data?: DocumentUploadResponse
   error?: string
+  status_code?: number
 }
 
 export interface BatchUploadResponse {

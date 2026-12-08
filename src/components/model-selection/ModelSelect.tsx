@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type KeyboardEvent, type FocusEvent } from 'react'
 import clsx from 'clsx'
 import {
+  IconApiOutline14,
   IconCheckOutline16,
   IconChevronDownOutline14,
   IconChevronRightOutline14,
@@ -8,9 +9,11 @@ import {
   Tooltip,
 } from '@/components/ui'
 import type { ModelOption } from '@/types/chat'
+import type { UserLLMKey } from '@/services/api'
+import { providerLabel } from '@/constants/providers'
 import css from './ModelSelect.module.css'
 
-type Pane = 'root' | 'model' | 'effort'
+type Pane = 'root' | 'model' | 'effort' | 'key'
 
 export interface EffortLevel {
   id: string
@@ -29,6 +32,9 @@ export interface ModelSelectProps {
   selectedModelId: string
   selectedEffort?: string
   locked?: boolean
+  llmKeys?: UserLLMKey[]
+  selectedLlmKeyId?: string | null
+  onSelectLlmKey?: (keyId: string | null) => void
   onSelect: (modelId: string, effort?: string) => void
 }
 
@@ -37,6 +43,9 @@ export function ModelSelect({
   selectedModelId,
   selectedEffort = 'high',
   locked = false,
+  llmKeys = [],
+  selectedLlmKeyId = null,
+  onSelectLlmKey,
   onSelect,
 }: ModelSelectProps) {
   const [open, setOpen] = useState(false)
@@ -53,6 +62,10 @@ export function ModelSelect({
 
   const modelLabel = currentModel?.name || 'DeepSeek-V3'
   const effortLabel = hasReasoning ? currentEffortObj.name.split(' ')[0] : undefined
+
+  const activeKeys = llmKeys.filter((key) => key.is_active)
+  const selectedKey = activeKeys.find((key) => key.id === selectedLlmKeyId) || null
+  const keyLabel = selectedKey ? selectedKey.label : 'Khóa nền tảng'
 
   useEffect(() => {
     if (!open) return
@@ -92,6 +105,12 @@ export function ModelSelect({
   const chooseEffort = (effortId: string) => {
     setEffort(effortId)
     onSelect(selectedModelId, effortId)
+    setOpen(false)
+    setPane('root')
+  }
+
+  const chooseKey = (keyId: string | null) => {
+    onSelectLlmKey?.(keyId)
     setOpen(false)
     setPane('root')
   }
@@ -157,6 +176,17 @@ export function ModelSelect({
                   <IconChevronRightOutline14 className={css.cellChevron} />
                 </button>
               )}
+
+              <button
+                type="button"
+                role="menuitem"
+                className={css.cell}
+                onClick={() => setPane('key')}
+              >
+                <span className={css.cellLabel}>Khóa API</span>
+                <span className={css.cellValue}>{keyLabel}</span>
+                <IconChevronRightOutline14 className={css.cellChevron} />
+              </button>
             </>
           )}
 
@@ -216,6 +246,69 @@ export function ModelSelect({
                       </button>
                     )
                   })}
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* Level 2: API Key Selection Pane */}
+          {pane === 'key' && (
+            <div className={css.groups}>
+              <section className={css.group}>
+                <div className={css.groupTitle}>Nguồn xử lý</div>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selectedLlmKeyId === null}
+                  className={clsx(css.option, selectedLlmKeyId === null && css.selected)}
+                  onClick={() => chooseKey(null)}
+                >
+                  <IconApiOutline14 size={16} />
+                  <span className={css.optionCopy}>
+                    <span className={css.modelName}>Khóa nền tảng</span>
+                    <span className={css.description}>
+                      Dùng hạn mức của gói miễn phí, không cần khóa riêng.
+                    </span>
+                  </span>
+                  <span className={css.check}>
+                    {selectedLlmKeyId === null && <IconCheckOutline16 />}
+                  </span>
+                </button>
+
+                {activeKeys.map((key) => {
+                  const isSelected = key.id === selectedLlmKeyId
+                  return (
+                    <button
+                      key={key.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isSelected}
+                      className={clsx(css.option, isSelected && css.selected)}
+                      onClick={() => chooseKey(key.id)}
+                    >
+                      <ProviderIcon provider={key.provider} size={16} />
+                      <span className={css.optionCopy}>
+                        <span className={css.modelName}>
+                          {key.label}
+                          {key.is_default && ' · Mặc định'}
+                        </span>
+                        <span className={css.description}>
+                          {providerLabel(key.provider)}
+                          {key.default_model ? ` · ${key.default_model}` : ''}
+                        </span>
+                      </span>
+                      <span className={css.check}>
+                        {isSelected && <IconCheckOutline16 />}
+                      </span>
+                    </button>
+                  )
+                })}
+              </section>
+
+              {activeKeys.length === 0 && (
+                <section className={css.group}>
+                  <div className={css.groupTitle}>Khóa của bạn</div>
+                  <p className={css.description}>Chưa có khóa nào. Thêm khóa API trong Cài đặt → Khóa LLM.</p>
                 </section>
               )}
             </div>

@@ -128,9 +128,7 @@ export function SidebarRoot({
 
       {/* 5. Foot Area (Settings Old/New & User Profile) */}
       <div className={css.footArea}>
-        <div className={css.settingsRow}>
-          
-        </div>
+        <div className={css.settingsRow} />
 
         <SidebarUserControl wide={wide} />
       </div>

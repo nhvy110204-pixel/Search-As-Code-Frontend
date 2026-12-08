@@ -13,6 +13,7 @@ import {
 } from '@/components/ui'
 import { useChatStore } from '@/store/useChatStore'
 import { useAuthStore } from '@/store/useAuthStore'
+import { useLlmKeysStore } from '@/store/useLlmKeysStore'
 import css from './InputBar.module.css'
 
 const SLASH_COMMANDS: CommandItem[] = [
@@ -39,12 +40,39 @@ export function InputBar({
 }: InputBarProps) {
   const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
+  const { keys, fetchKeys } = useLlmKeysStore()
+
+  const activeSession = useChatStore((state) => {
+    return state.sessions.find((s) => s.id === state.activeSessionId)
+  })
+
+  const setSessionLlmKey = useChatStore((state) => state.setSessionLlmKey)
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    if (keys.length === 0) void fetchKeys()
+  }, [isAuthenticated, keys.length, fetchKeys])
+
+  const activeMessages = useChatStore((state) => {
+    const activeSession = state.sessions.find((s) => s.id === state.activeSessionId)
+    return activeSession?.messages
+  })
 
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [showCommands, setShowCommands] = useState(false)
   const [commandQuery, setCommandQuery] = useState('')
+
+  const lastPromptTokens = (() => {
+    for (let i = (activeMessages?.length ?? 0) - 1; i >= 0; i--) {
+      const stats = activeMessages?.[i]?.stats
+      if (typeof stats?.promptTokens === 'number' && stats.promptTokens > 0) return stats.promptTokens
+    }
+    return null
+  })()
+  const contextMessageTokens = lastPromptTokens
+    ?? Math.ceil((activeMessages ?? []).reduce((sum, m) => sum + (m.content?.length ?? 0) + (m.reasoning?.length ?? 0), 0) / 4)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -246,10 +274,16 @@ export function InputBar({
               models={availableModels}
               selectedModelId={selectedModelId}
               selectedEffort={selectedEffort}
+              llmKeys={keys}
+              selectedLlmKeyId={activeSession?.llmKeyId ?? null}
+              onSelectLlmKey={(keyId) => {
+                if (!activeSession) return
+                void setSessionLlmKey(activeSession.id, keyId)
+              }}
               onSelect={setSelectedModel}
             />
 
-            <ContextMeter />
+            <ContextMeter totalTokens={contextMessageTokens} messageTokens={contextMessageTokens} />
 
             {isStreaming ? (
               <Tooltip label="Dừng phản hồi" delayMs={300}>

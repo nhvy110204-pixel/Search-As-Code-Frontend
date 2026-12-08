@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi } from '@/services/api'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 
@@ -34,6 +34,7 @@ interface ChatStore {
   archiveSession: (sessionId: string) => void
   togglePinSession: (sessionId: string) => void
   updateSessionTitle: (sessionId: string, title: string) => Promise<void>
+  setSessionLlmKey: (sessionId: string, llmKeyId: string | null) => Promise<void>
   setMessageFeedback: (messageId: string, feedback: 'like' | 'dislike' | null) => void
   setSelectedModel: (modelId: string, effort?: string) => void
   togglePlanMode: () => void
@@ -125,6 +126,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             createdAt: new Date(b.created_at).getTime(),
             updatedAt: new Date(b.updated_at).getTime(),
             modelId: existing?.modelId || get().selectedModelId,
+            llmKeyId: b.llm_key_id ?? null,
             messages: existing?.messages || [],
           }
         })
@@ -292,6 +294,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
       })
     },
 
+    setSessionLlmKey: async (sessionId: string, llmKeyId: string | null) => {
+      const { isAuthenticated } = useAuthStore.getState()
+      if (isAuthenticated) {
+        try {
+          await chatSessionApi.setLlmKey(sessionId, llmKeyId)
+        } catch { }
+      }
+
+      set((state) => {
+        const nextSessions = state.sessions.map((s) =>
+          s.id === sessionId ? { ...s, llmKeyId, updatedAt: Date.now() } : s
+        )
+        saveSessions(nextSessions)
+        return { sessions: nextSessions }
+      })
+    },
+
     setMessageFeedback: (messageId: string, feedback: 'like' | 'dislike' | null) => {
       set((state) => {
         const nextSessions = state.sessions.map((s) => {
@@ -444,7 +463,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                       {
                         ...assistantMessage,
                         isThinking: false,
-                        content: `⚠️ **Không thể khởi tạo phiên trò chuyện trên hệ thống:** ${e.message || 'Lỗi kết nối máy chủ'}. Vui lòng thử lại.`,
+                        content: `**Không thể khởi tạo phiên trò chuyện trên hệ thống:** ${e.message || 'Lỗi kết nối máy chủ'}. Vui lòng thử lại.`,
                       },
                     ],
                   }
@@ -467,7 +486,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                     {
                       ...assistantMessage,
                       isThinking: false,
-                      content: '⚠️ **Chưa có dự án nào được chọn:** Vui lòng tạo hoặc chọn một dự án trong thanh bên trước khi bắt đầu trò chuyện.',
+                      content: '**Chưa có dự án nào được chọn:** Vui lòng tạo hoặc chọn một dự án trong thanh bên trước khi bắt đầu trò chuyện.',
                     },
                   ],
                 }
@@ -481,6 +500,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
 
       const updatedMessages = [...activeSession.messages, userMessage, assistantMessage]
+
+      if (isValidUuid && newTitle !== activeSession.title) {
+        chatSessionApi.update(realSessionId, newTitle).catch(() => { })
+      }
 
       set((state) => {
         const nextSessions = state.sessions.map((s) =>
@@ -561,6 +584,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           const finalStats = {
             durationMs: stats?.durationMs || Math.round(elapsedSec * 1000),
             tokens: stats?.tokens || approxTokens,
+            promptTokens: stats?.promptTokens,
             tps: stats?.tps || Math.round(approxTokens / (elapsedSec || 1)),
             stageTimingsMs: stats?.stageTimingsMs,
           }
@@ -754,6 +778,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           onError: (err) => {
             cancelReveal()
             flushPendingContent()
+            const limitNotice = getLimitNotice(err)
             set((state) => {
               const nextSessions = state.sessions.map((s) => {
                 if (s.id !== realSessionId && s.id !== activeSession.id) return s
@@ -764,7 +789,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                       ? {
                         ...m,
                         isThinking: false,
-                        content: (m.content || '') + `\n\n>  **Lỗi xử lý:** ${err.message}`,
+                        content: limitNotice ?? (m.content || '') + `\n\n>  **Lỗi xử lý:** ${err.message}`,
                       }
                       : m
                   ),
@@ -777,7 +802,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         },
         controller.signal,
         realSessionId,
-        parentMessageId
+        parentMessageId,
+        activeSession.llmKeyId ?? null
       )
     },
   }

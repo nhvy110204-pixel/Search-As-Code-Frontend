@@ -948,4 +948,24 @@ export const IconForkCircle14 = ({ size = 14, className }: IconProps) => (
   </svg>
 )
 
+/** ic_ds_clock_outline_16 — hand-authored dial: filled ring (evenodd punch-out,
+ *  1.3 ink like the rest of the set) with rounded hour/minute hands. */
+export const IconClockOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M8 0.75C12.004 0.75 15.25 3.996 15.25 8C15.25 12.004 12.004 15.25 8 15.25C3.996 15.25 0.75 12.004 0.75 8C0.75 3.996 3.996 0.75 8 0.75ZM8 2.05C11.286 2.05 13.95 4.664 13.95 8C13.95 11.336 11.286 13.95 8 13.95C4.714 13.95 2.05 11.336 2.05 8C2.05 4.664 4.714 2.05 8 2.05Z"
+      fill="currentColor"
+    />
+    <path
+      d="M8 4.85V8.1L10.25 9.35"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 

@@ -24,6 +24,7 @@ export interface ProducedFile {
 export interface MessageStats {
   durationMs?: number
   tokens?: number
+  promptTokens?: number
   tps?: number
   stageTimingsMs?: Record<string, number>
 }
@@ -93,6 +94,7 @@ export interface ChatSession {
   updatedAt: number
   messages: ChatMessage[]
   modelId: string
+  llmKeyId?: string | null
   isPlanMode?: boolean
   isArchived?: boolean
   isPinned?: boolean
@@ -105,6 +107,7 @@ export interface BackendChatSession {
   user_id: string
   project_id: string
   title: string | null
+  llm_key_id?: string | null
   created_at: string
   updated_at: string
 }

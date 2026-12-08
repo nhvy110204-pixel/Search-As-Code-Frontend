@@ -55,6 +55,33 @@ export interface UserLLMKey {
   is_active: boolean
 }
 
+export interface UsageSummary {
+  plan_id: string
+  plan_label: string
+  used_percent: number
+  resets_at: string
+  storage_bytes: number
+  storage_limit_bytes: number
+  daily_messages: number
+  daily_messages_limit: number
+  daily_platform_tokens: number
+  daily_platform_tokens_limit: number
+  daily_platform_cost_usd: number
+  daily_platform_cost_usd_limit: number
+  projects: number
+  projects_limit: number | null
+  documents: number
+  documents_limit: number | null
+  byok_enabled: boolean
+  byok_key_count: number
+  byok_providers: string[]
+  uses_user_key: boolean
+  effective_provider: string | null
+  effective_key_id: string | null
+  effective_key_label: string | null
+  effective_model: string | null
+}
+
 export async function listUserLLMKeys(): Promise<UserLLMKey[]> {
   const response = await fetchWithAuth('/llm-keys/')
   if (!response.ok) throw new Error('Không thể tải danh sách API key')
@@ -69,6 +96,24 @@ export async function createUserLLMKey(payload: {
   return response.json()
 }
 
+export async function updateUserLLMKey(
+  id: string,
+  payload: {
+    label?: string
+    api_key?: string
+    base_url?: string | null
+    default_model?: string | null
+    is_default?: boolean
+    is_active?: boolean
+  },
+): Promise<UserLLMKey> {
+  const response = await fetchWithAuth(`/llm-keys/${id}`, {
+    method: 'PATCH', body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new Error('Không thể cập nhật API key')
+  return response.json()
+}
+
 export async function deleteUserLLMKey(id: string): Promise<void> {
   const response = await fetchWithAuth(`/llm-keys/${id}`, { method: 'DELETE' })
   if (!response.ok) throw new Error('Không thể xóa API key')
@@ -79,6 +124,12 @@ export async function setUserLLMKeyDefault(id: string, is_default: boolean): Pro
     method: 'PATCH', body: JSON.stringify({ is_default }),
   })
   if (!response.ok) throw new Error('Không thể cập nhật API key')
+  return response.json()
+}
+
+export async function fetchUsage(): Promise<UsageSummary> {
+  const response = await fetchWithAuth('/usage/')
+  if (!response.ok) throw new Error('Không thể tải mức sử dụng')
   return response.json()
 }
 
@@ -103,6 +154,53 @@ function extractApiErrorMessage(errorData: any, fallbackMessage: string): string
   }
   if (errorData.message) return String(errorData.message)
   return fallbackMessage
+}
+
+/** Mã lỗi giới hạn do backend trả về (header X-Error-Code hoặc code của SSE event). */
+export type ChatLimitCode =
+  | 'daily_quota_exceeded'
+  | 'rate_limit_exceeded'
+  | 'too_many_streams'
+  | 'budget_exceeded'
+
+const LIMIT_NOTICES: Record<ChatLimitCode, string> = {
+  daily_quota_exceeded:
+    '**Bạn đã dùng hết lượt tin nhắn hôm nay.** Hạn mức được làm mới mỗi ngày. Thêm khóa API của riêng bạn trong Cài đặt để tăng hạn mức.',
+  rate_limit_exceeded:
+    '**Bạn đang gửi tin nhắn quá nhanh.** Vui lòng chờ một chút rồi thử lại.',
+  too_many_streams:
+    '**Bạn đang có quá nhiều phiên trò chuyện chạy đồng thời.** Hãy dừng một phiên hoặc thử lại sau.',
+  budget_exceeded:
+    '**Bạn đã dùng hết hạn mức token của nền tảng hôm nay.** Hạn mức được làm mới mỗi ngày. Thêm khóa API của riêng bạn trong Cài đặt để không bị tính vào hạn mức này.',
+}
+
+const TASK_BUDGET_NOTICE =
+  '**Tác vụ này đã vượt hạn mức token cho phép.** Hãy chia nhỏ yêu cầu hoặc bắt đầu một cuộc trò chuyện mới.'
+
+/** Lỗi giới hạn: nội dung thông báo được viết lại theo kiểu chatbot, không phải lỗi kỹ thuật. */
+export class ChatLimitError extends Error {
+  readonly code: ChatLimitCode
+  constructor(code: ChatLimitCode, message: string) {
+    super(message)
+    this.name = 'ChatLimitError'
+    this.code = code
+  }
+}
+
+function isChatLimitCode(code: unknown): code is ChatLimitCode {
+  return typeof code === 'string' && code in LIMIT_NOTICES
+}
+
+/** Thông báo hạn mức để hiển thị trong khung chat, hoặc null nếu lỗi không liên quan hạn mức. */
+export function getLimitNotice(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null
+  const code = (error as { code?: unknown }).code
+  if (!isChatLimitCode(code)) return null
+  if (code === 'budget_exceeded') {
+    const reason = (error as { reason?: unknown }).reason
+    return reason === 'task_budget' ? TASK_BUDGET_NOTICE : LIMIT_NOTICES.budget_exceeded
+  }
+  return LIMIT_NOTICES[code]
 }
 
 /**
@@ -733,6 +831,18 @@ export const chatSessionApi = {
     return response.json()
   },
 
+  async setLlmKey(id: string, llmKeyId: string | null): Promise<BackendChatSession> {
+    const response = await fetchWithAuth(`/chat-sessions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ llm_key_id: llmKeyId }),
+    })
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}))
+      throw new Error(extractApiErrorMessage(err, 'Chọn khóa API thất bại'))
+    }
+    return response.json()
+  },
+
   async delete(id: string): Promise<void> {
     const response = await fetchWithAuth(`/chat-sessions/${id}`, {
       method: 'DELETE',
@@ -774,6 +884,7 @@ export async function streamChatMessage(
   signal?: AbortSignal,
   sessionId?: string,
   parentId?: string,
+  llmKeyId?: string | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -819,6 +930,7 @@ export async function streamChatMessage(
         session_id: targetSessionId,
         message: lastUserMessage,
         ...(parentId ? { parent_id: parentId } : {}),
+        ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
         client_request_id: `req-${Date.now()}`,
       }),
       signal,
@@ -828,6 +940,10 @@ export async function streamChatMessage(
       if (response.status === 401) {
         useAuthStore.getState().openLoginModal()
         throw new Error('Vui lòng đăng nhập để gửi tin nhắn')
+      }
+      const errorCode = response.headers.get('X-Error-Code')
+      if (isChatLimitCode(errorCode)) {
+        throw new ChatLimitError(errorCode, LIMIT_NOTICES[errorCode])
       }
       const err = await response.json().catch(() => ({}))
       throw new Error(extractApiErrorMessage(err, `Lỗi gửi tin nhắn (${response.status})`))
@@ -861,6 +977,15 @@ export async function streamChatMessage(
         // 1. Error Event
         if (eventName === 'error' || data.event === 'error' || data.code === 'agent_failure' || data.code === 'cancelled') {
           streamFailed = true
+          if (isChatLimitCode(data.code)) {
+            const limitError = new ChatLimitError(
+              data.code as ChatLimitCode,
+              LIMIT_NOTICES[data.code as ChatLimitCode],
+            )
+            ;(limitError as { reason?: string }).reason = data.reason
+            callbacks.onError?.(limitError)
+            return
+          }
           callbacks.onError?.(new Error(data.message || data.code || 'Lỗi xử lý từ hệ thống'))
           return
         }
@@ -1006,6 +1131,7 @@ export async function streamChatMessage(
             tokens: data.prompt_tokens && data.completion_tokens
               ? data.prompt_tokens + data.completion_tokens
               : data.total_tokens || 0,
+            promptTokens: typeof data.prompt_tokens === 'number' ? data.prompt_tokens : undefined,
             tps: data.tps,
             stageTimingsMs: Object.keys(stageTimingsMs).length > 0 ? stageTimingsMs : undefined,
           }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   IconLightOutline16,
   IconDarkOutline16,
@@ -10,16 +10,36 @@ import {
 import { useAuthStore } from '@/store/useAuthStore'
 import { useThemeStore } from '@/store/useThemeStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { useLlmKeysStore } from '@/store/useLlmKeysStore'
 import { SettingsCard, SettingsSection } from '../SettingsPrimitives'
+
+function formatResetTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '00:00'
+  return date.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+}
 
 export function GeneralTab() {
   const { user, isAuthenticated } = useAuthStore()
   const { theme, setTheme, isDark } = useThemeStore()
   const { language, updateSettings } = useSettingsStore()
+  const { usage, fetchUsage, fetchKeys } = useLlmKeysStore()
   const [enterBehavior, setEnterBehavior] = useState<'enter' | 'ctrl_enter'>('enter')
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    void fetchUsage()
+    void fetchKeys()
+  }, [isAuthenticated, fetchUsage, fetchKeys])
 
   const displayName = user?.full_name || user?.username || 'Vy'
   const subtitle = isAuthenticated ? 'Mật khẩu, bảo mật, thông tin cá nhân' : 'Chưa đăng nhập'
+
+  const tokenLimit = usage?.daily_platform_tokens_limit ?? 0
+  const tokenPercent =
+    usage && tokenLimit > 0
+      ? Math.min(100, Math.round((usage.daily_platform_tokens / tokenLimit) * 100))
+      : 0
 
   // Dynamic theme colors matching reference screenshot exactly in light mode
   const divider = isDark ? 'var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '#EEEEEE'
@@ -95,7 +115,6 @@ export function GeneralTab() {
       <SettingsSection title="Mức sử dụng">
         <SettingsCard style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            {/* Pill Badge 'Gói miễn phí' */}
             <span
               style={{
                 display: 'inline-flex',
@@ -109,15 +128,17 @@ export function GeneralTab() {
                 transition: 'transform 160ms ease',
               }}
             >
-              Gói miễn phí
+              {usage ? usage.plan_label : 'Gói miễn phí'}
             </span>
             <span style={{ fontSize: 13, color: isDark ? '#aaaaaa' : '#666666' }}>
-              Đã dùng 0%
+              {usage ? `Đã dùng ${tokenPercent}%` : 'Đang tải…'}
             </span>
           </div>
 
           <div style={{ fontSize: 12.5, color: isDark ? '#888888' : '#777777', marginTop: 8 }}>
-            Giới hạn hàng tuần sẽ đặt lại vào 20 tháng 10
+            {usage
+              ? `Token nền tảng hôm nay · Hạn mức đặt lại lúc ${formatResetTime(usage.resets_at)}`
+              : 'Không tải được dữ liệu mức sử dụng'}
           </div>
 
           {/* Progress Bar with Fluid Spring Animation */}
@@ -132,7 +153,7 @@ export function GeneralTab() {
           >
             <div
               style={{
-                width: '55%',
+                width: `${usage ? Math.max(2, tokenPercent) : 0}%`,
                 height: '100%',
                 background: '#0878F9',
                 borderRadius: 999,
@@ -141,28 +162,18 @@ export function GeneralTab() {
             />
           </div>
 
-          {/* Upgrade Action with Hover feedback */}
-          <div>
-            <button
-              type="button"
-              style={{
-                border: 'none',
-                background: 'none',
-                padding: 0,
-                fontSize: 14,
-                fontWeight: 600,
-                color: '#0878F9',
-                cursor: 'pointer',
-                transition: 'opacity 120ms ease, transform 100ms ease',
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.8' }}
-              onMouseLeave={(e) => { e.currentTarget.style.opacity = '1' }}
-              onMouseDown={(e) => { e.currentTarget.style.transform = 'scale(0.96)' }}
-              onMouseUp={(e) => { e.currentTarget.style.transform = 'scale(1)' }}
-            >
-              Nâng cấp
-            </button>
-          </div>
+          {usage?.uses_user_key ? (
+            <div style={{ fontSize: 12.5, color: isDark ? '#aaaaaa' : '#555555' }}>
+              Đang dùng khóa của bạn: <strong>{usage.effective_key_label || usage.effective_provider}</strong>
+              {usage.effective_model ? ` · ${usage.effective_model}` : ''}. Hạn mức token nền tảng không áp dụng cho các lượt này.
+            </div>
+          ) : (
+            <div style={{ fontSize: 12.5, color: isDark ? '#888888' : '#777777' }}>
+              {usage?.byok_key_count
+                ? 'Thêm khóa API của riêng bạn để không bị tính vào hạn mức token của nền tảng.'
+                : 'Chưa có khóa API cá nhân. Thêm khóa để tăng hạn mức tin nhắn hằng ngày.'}
+            </div>
+          )}
         </SettingsCard>
       </SettingsSection>
 

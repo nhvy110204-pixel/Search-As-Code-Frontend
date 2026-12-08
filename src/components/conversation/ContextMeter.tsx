@@ -14,11 +14,11 @@ export interface ContextMeterProps {
 }
 
 export function ContextMeter({
-  totalTokens = 18420,
+  totalTokens = 0,
   maxTokens = 64000,
-  systemTokens = 4200,
-  toolsTokens = 2320,
-  messageTokens = 11900,
+  systemTokens = 0,
+  toolsTokens = 0,
+  messageTokens = 0,
 }: ContextMeterProps) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLSpanElement>(null)
@@ -45,6 +45,11 @@ export function ContextMeter({
   }, [open])
 
   const breakdownTotal = systemTokens + toolsTokens + messageTokens || 1
+  const rows = [
+    { key: 'system', label: 'System Prompt', value: systemTokens, color: css.colorSystem },
+    { key: 'tools', label: 'Công cụ (Tools/MCP)', value: toolsTokens, color: css.colorTools },
+    { key: 'messages', label: 'Tin nhắn hội thoại', value: messageTokens, color: css.colorMessages },
+  ].filter((row) => row.value > 0)
 
   return (
     <span ref={rootRef} className={css.root}>
@@ -82,42 +87,25 @@ export function ContextMeter({
           </div>
 
           <div className={css.bar}>
-            <div
-              className={`${css.segment} ${css.colorSystem}`}
-              style={{ width: `${(systemTokens / breakdownTotal) * 100}%` }}
-            />
-            <div
-              className={`${css.segment} ${css.colorTools}`}
-              style={{ width: `${(toolsTokens / breakdownTotal) * 100}%` }}
-            />
-            <div
-              className={`${css.segment} ${css.colorMessages}`}
-              style={{ width: `${(messageTokens / breakdownTotal) * 100}%` }}
-            />
+            {rows.map((row) => (
+              <div
+                key={row.key}
+                className={`${css.segment} ${row.color}`}
+                style={{ width: `${(row.value / breakdownTotal) * 100}%` }}
+              />
+            ))}
           </div>
 
           <dl className={css.rows}>
-            <div className={css.row}>
-              <dt>
-                <span className={`${css.swatch} ${css.colorSystem}`} />
-                System Prompt
-              </dt>
-              <dd>{systemTokens.toLocaleString()}</dd>
-            </div>
-            <div className={css.row}>
-              <dt>
-                <span className={`${css.swatch} ${css.colorTools}`} />
-                Công cụ (Tools/MCP)
-              </dt>
-              <dd>{toolsTokens.toLocaleString()}</dd>
-            </div>
-            <div className={css.row}>
-              <dt>
-                <span className={`${css.swatch} ${css.colorMessages}`} />
-                Tin nhắn hội thoại
-              </dt>
-              <dd>{messageTokens.toLocaleString()}</dd>
-            </div>
+            {rows.map((row) => (
+              <div className={css.row} key={row.key}>
+                <dt>
+                  <span className={`${css.swatch} ${row.color}`} />
+                  {row.label}
+                </dt>
+                <dd>{row.value.toLocaleString()}</dd>
+              </div>
+            ))}
           </dl>
         </div>
       )}
