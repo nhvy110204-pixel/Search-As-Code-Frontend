@@ -18,7 +18,7 @@ const MOBILE_BREAKPOINT = 768
 
 export function AppFrame() {
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1200))
-  const isMobile = viewportWidth < MOBILE_BREAKPOINT
+  const isMobile = viewportWidth <= MOBILE_BREAKPOINT
   const isNarrow = viewportWidth < SIDEBAR_AUTO_COLLAPSE
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < SIDEBAR_AUTO_COLLAPSE : false))
@@ -85,6 +85,13 @@ export function AppFrame() {
 
   const { isAuthenticated } = useAuthStore()
   const { currentView } = useViewStore()
+  const activeSessionId = useChatStore((state) => state.activeSessionId)
+
+  useEffect(() => {
+    if (isMobile) {
+      setMobileDrawerOpen(false)
+    }
+  }, [isMobile, activeSessionId, currentView])
   const panelSessionId = useChatStore((state) =>
     state.sessions.find((session) => session.id === state.activeSessionId)?.id
       ?? state.sessions[0]?.id
@@ -168,8 +175,12 @@ export function AppFrame() {
         >
           <SidebarRoot
             collapsed={!isMobile && sidebarCollapsed}
+            isMobile={isMobile}
             width={sidebarWidth}
             onToggleCollapse={handleToggleSidebar}
+            onNavigate={() => {
+              if (isMobile) setMobileDrawerOpen(false)
+            }}
           />
         </div>
       )}

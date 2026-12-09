@@ -371,7 +371,7 @@
   position: relative;
   flex: none;
   z-index: 7;
-  padding-bottom: 12px;
+  padding-bottom: 4px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0px,

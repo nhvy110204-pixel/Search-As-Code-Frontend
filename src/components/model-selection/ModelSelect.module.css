@@ -11,7 +11,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 220px;
+  max-width: clamp(180px, 38vw, 340px);
   height: 28px;
   padding: 0 4px 0 8px;
   border: none;
@@ -27,10 +27,16 @@
 }
 
 @media (max-width: 640px) {
+  .root {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
   .trigger {
-    max-width: 120px;
+    max-width: 100%;
     padding: 0 4px 0 6px;
     font-size: 12px;
+    gap: 3px;
   }
 }
 
@@ -79,7 +85,7 @@
   flex-direction: column;
   width: min(260px, calc(100vw - 32px));
   max-height: min(360px, calc(100vh - 96px));
-  overflow: hidden;
+  overflow: visible;
   padding: 4px;
   border: 1px solid var(--dsw-alias-border-inverted);
   border-radius: 12px;
@@ -168,7 +174,8 @@
 }
 
 .option:hover:not(:disabled),
-.option:focus-visible {
+.option:focus-visible,
+.optionHovered {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -237,6 +244,64 @@
 
 .cell:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--dsw-alias-border-inverted);
+}
+
+.backBtn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+.backBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.effortSubmenu {
+  position: absolute;
+  left: calc(100% + 6px);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: 230px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 12px;
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-shadow-lv3);
+  color: var(--dsw-alias-label-primary);
+}
+
+.effortSubmenu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -10px;
+  width: 10px;
+  height: 100%;
+}
+
+@media (max-width: 640px) {
+  .effortSubmenu {
+    display: none;
+  }
 }
 
 .cellLabel {

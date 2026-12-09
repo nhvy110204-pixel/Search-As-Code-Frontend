@@ -12,14 +12,14 @@ import css from './Rows.module.css'
 export function formatCompactTime(timestamp: number): string {
   const elapsed = Math.max(0, Date.now() - timestamp)
   const minutes = Math.floor(elapsed / 60_000)
-  if (minutes < 1) return '1min'
-  if (minutes < 60) return `${minutes}min`
+  if (minutes < 1) return '1p'
+  if (minutes < 60) return `${minutes}p`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
+  if (hours < 24) return `${hours}g`
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d`
+  if (days < 30) return `${days}n`
   const months = Math.floor(days / 30)
-  return `${months}mo`
+  return `${months}th`
 }
 
 export interface ProjectRowItem {

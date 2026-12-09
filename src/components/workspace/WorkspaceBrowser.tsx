@@ -291,7 +291,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     <div className={css.root}>
       {/* 1. Workspaces Header */}
       <div className={css.sectionHeader}>
-        <span className={css.sectionLabel}>Workspaces</span>
+        <span className={css.sectionLabel}>Không gian</span>
 
         <div className={css.headerActions}>
           <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>
@@ -358,7 +358,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
             )
           })}
 
-          {renderGroup(UNGROUPED_ID, 'Ungrouped', ungroupedSessions, true)}
+          {renderGroup(UNGROUPED_ID, 'Chưa phân nhóm', ungroupedSessions, true)}
         </div>
 
         {/* Bottom Fade Gradient */}

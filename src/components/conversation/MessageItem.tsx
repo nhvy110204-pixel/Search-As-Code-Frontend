@@ -14,6 +14,7 @@ import { StatsLine } from '@/components/chat/StatsLine'
 import { DocumentPreviewModal } from '@/components/projects/DocumentPreviewModal'
 import { CitationEvidenceList } from './CitationEvidence'
 import { useRightPanelStore } from '@/store/useRightPanelStore'
+import { useChatStore } from '@/store/useChatStore'
 import css from './MessageItem.module.css'
 
 export interface MessageItemProps {
@@ -151,6 +152,9 @@ export function MessageItem({
   const [feedback, setFeedback] = useState<'like' | 'dislike' | null>(message.feedback || null)
   const [previewDocId, setPreviewDocId] = useState<string | null>(null)
   const openPdfPage = useRightPanelStore((state) => state.openPdfPage)
+  const forkSession = useChatStore((state) => state.forkSession)
+  const activeSessionId = useChatStore((state) => state.activeSessionId)
+  const targetSessionId = sessionId || activeSessionId
   const previewableCitations = useMemo(
     () => (message.citations || []).filter((citation) =>
       Boolean(
@@ -239,11 +243,15 @@ export function MessageItem({
         <ProducedFiles files={message.producedFiles} />
       )}
 
-      {/* 6. Message Action Bar (Copy, Stats, Thumbs Up/Down) */}
+      {/* 6. Message Action Bar (Copy, Fork, Thumbs Up/Down, Timestamp) */}
       {!isStreamingTail && message.content && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-          <MessageIconActions text={message.content} time={message.timestamp} />
-          <MessageFeedbackActions feedback={feedback} onFeedback={handleFeedback} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', marginTop: 4 }}>
+          <MessageIconActions
+            text={message.content}
+            time={message.timestamp}
+            onFork={targetSessionId ? () => forkSession(targetSessionId, message.id) : undefined}
+            extraActions={<MessageFeedbackActions feedback={feedback} onFeedback={handleFeedback} />}
+          />
         </div>
       )}
 

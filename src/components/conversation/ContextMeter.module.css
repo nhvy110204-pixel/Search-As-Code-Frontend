@@ -26,13 +26,14 @@
 
 .track {
   fill: none;
-  stroke: var(--dsw-alias-border-l3);
+  stroke: var(--dsw-alias-label-tertiary);
   stroke-width: 2;
+  opacity: 0.45;
 }
 
 .fill {
   fill: none;
-  stroke: var(--dsw-alias-label-tertiary);
+  stroke: var(--dsw-alias-label-primary);
   stroke-width: 2;
   stroke-linecap: round;
 }

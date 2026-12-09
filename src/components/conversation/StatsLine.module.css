@@ -9,9 +9,9 @@
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: 10px calc(var(--dsh-composer-side-clearance, 16px) + 16px) 4px;
-  font-size: 12px;
-  line-height: 18px;
+  padding: 4px calc(var(--dsh-composer-side-clearance, 16px) + 16px) 2px;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
 }
 

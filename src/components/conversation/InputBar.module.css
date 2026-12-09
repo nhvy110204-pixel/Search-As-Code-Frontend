@@ -90,7 +90,7 @@
   width: 100%;
   min-height: 34px;
   resize: none;
-  overflow: hidden;
+  overflow-y: auto;
   border: none;
   outline: none;
   background: transparent;
@@ -118,7 +118,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 6px 6px 6px;
+  padding: 0 10px 8px 10px;
   min-width: 0;
 }
 
@@ -131,24 +131,24 @@
 }
 
 .tools {
-  gap: 16px;
+  gap: 10px;
 }
 
 .modes {
-  gap: 12px;
+  gap: 10px;
 }
 
 .trailing {
-  flex: none;
-  gap: 10px;
+  flex: 0 1 auto;
+  gap: 8px;
 }
 
 .add {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: 999px;
   background: var(--dsw-specific-selector);
@@ -171,14 +171,14 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: 999px;
   background: var(--dsw-alias-button-info-fill);
   color: #fff;
   cursor: pointer;
-  transition: background-color 100ms ease;
+  transition: background-color 100ms ease, color 100ms ease;
 }
 
 .primary:hover:not(:disabled) {
@@ -186,7 +186,8 @@
 }
 
 .primary:disabled {
-  opacity: 0.4;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
 
@@ -206,21 +207,31 @@
   }
 
   .row {
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-wrap: nowrap;
+    gap: 4px;
     padding: 0 8px 8px 8px;
   }
 
   .tools {
-    gap: 8px;
+    flex: none;
+    gap: 4px;
   }
 
   .modes {
-    gap: 6px;
+    gap: 4px;
+  }
+
+  .add,
+  .primary {
+    width: 30px;
+    height: 30px;
   }
 
   .trailing {
-    margin-left: auto;
-    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    margin-left: 0;
+    gap: 4px;
   }
 }

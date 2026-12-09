@@ -30,7 +30,7 @@ interface ChatStore {
   newSession: (projectId?: string | null) => Promise<string>
   selectSession: (sessionId: string) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
-  forkSession: (sessionId: string) => string
+  forkSession: (sessionId: string, upToMessageId?: string) => string
   archiveSession: (sessionId: string) => void
   togglePinSession: (sessionId: string) => void
   updateSessionTitle: (sessionId: string, title: string) => Promise<void>
@@ -229,9 +229,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
       })
     },
 
-    forkSession: (sessionId: string) => {
+    forkSession: (sessionId: string, upToMessageId?: string) => {
       const source = get().sessions.find((s) => s.id === sessionId)
       if (!source) return get().newSession() as any
+
+      const cutIndex = upToMessageId
+        ? source.messages.findIndex((m) => m.id === upToMessageId)
+        : -1
+      const nextMessages = cutIndex >= 0
+        ? source.messages.slice(0, cutIndex + 1)
+        : [...source.messages]
 
       const newId = `session-fork-${Date.now()}`
       const forkedSession: ChatSession = {
@@ -243,7 +250,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         updatedAt: Date.now(),
         modelId: source.modelId,
         isPlanMode: source.isPlanMode,
-        messages: [...source.messages],
+        messages: nextMessages,
       }
 
       set((state) => {

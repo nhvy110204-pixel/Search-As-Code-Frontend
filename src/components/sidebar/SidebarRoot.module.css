@@ -256,7 +256,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
+  margin-top: 10px;
   margin-left: 0;
   margin-right: 0;
   padding-left: 0;
@@ -274,23 +274,6 @@
 .footArea {
   flex: none;
   margin-top: auto;
-  padding-top: 6px;
+  padding: 6px 0 4px;
   border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-/* Center the account control within the space below the footer divider. */
-.footArea > :last-child {
-  transform: translateY(-4px);
-}
-
-.settingsRow {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 6px;
-}
-
-.collapsed .settingsRow {
-  margin-bottom: 8px;
-  gap: 4px;
 }

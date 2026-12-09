@@ -13,7 +13,7 @@ import type { UserLLMKey } from '@/services/api'
 import { providerLabel } from '@/constants/providers'
 import css from './ModelSelect.module.css'
 
-type Pane = 'root' | 'model' | 'effort' | 'key'
+type Pane = 'model' | 'key'
 
 export interface EffortLevel {
   id: string
@@ -41,7 +41,7 @@ export interface ModelSelectProps {
 export function ModelSelect({
   models,
   selectedModelId,
-  selectedEffort = 'high',
+  selectedEffort,
   locked = false,
   llmKeys = [],
   selectedLlmKeyId = null,
@@ -49,43 +49,63 @@ export function ModelSelect({
   onSelect,
 }: ModelSelectProps) {
   const [open, setOpen] = useState(false)
-  const [pane, setPane] = useState<Pane>('root')
-  const [effort, setEffort] = useState<string>(selectedEffort)
+  const [pane, setPane] = useState<Pane>('model')
+  const [hoveredModelId, setHoveredModelId] = useState<string | null>(null)
+  const [submenuTop, setSubmenuTop] = useState<number>(0)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const hoverTimerRef = useRef<number | null>(null)
 
   const currentModel = models.find((m) => m.id === selectedModelId) || models[0]
-  const currentEffortObj = EFFORT_LEVELS.find((e) => e.id === effort) || EFFORT_LEVELS[2]
-
-  const hasReasoning = currentModel?.reasoningEnabled !== false
-
+  const hoveredModel = models.find((m) => m.id === hoveredModelId && m.reasoningEnabled !== false) || null
   const modelLabel = currentModel?.name || 'DeepSeek-V3'
-  const effortLabel = hasReasoning ? currentEffortObj.name.split(' ')[0] : undefined
 
   const activeKeys = llmKeys.filter((key) => key.is_active)
   const selectedKey = activeKeys.find((key) => key.id === selectedLlmKeyId) || null
   const keyLabel = selectedKey ? selectedKey.label : 'Khóa nền tảng'
 
+  const cancelClearHover = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }
+
+  const scheduleClearHover = () => {
+    cancelClearHover()
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHoveredModelId(null)
+    }, 120)
+  }
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      cancelClearHover()
+      setHoveredModelId(null)
+      return
+    }
     const closeOutside = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false)
-        setPane('root')
+        setPane('model')
       }
     }
     document.addEventListener('mousedown', closeOutside)
-    return () => document.removeEventListener('mousedown', closeOutside)
+    return () => {
+      document.removeEventListener('mousedown', closeOutside)
+      cancelClearHover()
+    }
   }, [open])
 
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && open) {
       event.preventDefault()
-      if (pane !== 'root') setPane('root')
+      if (pane !== 'model') setPane('model')
       else {
         setOpen(false)
-        setPane('root')
+        setPane('model')
       }
     }
   }
@@ -93,36 +113,72 @@ export function ModelSelect({
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return
     setOpen(false)
-    setPane('root')
+    setPane('model')
   }
 
-  const chooseModel = (id: string) => {
-    onSelect(id, effort)
+  const chooseModel = (id: string, effortOverride?: string) => {
+    onSelect(id, effortOverride ?? selectedEffort)
     setOpen(false)
-    setPane('root')
-  }
-
-  const chooseEffort = (effortId: string) => {
-    setEffort(effortId)
-    onSelect(selectedModelId, effortId)
-    setOpen(false)
-    setPane('root')
+    setPane('model')
+    setHoveredModelId(null)
   }
 
   const chooseKey = (keyId: string | null) => {
     onSelectLlmKey?.(keyId)
     setOpen(false)
-    setPane('root')
+    setPane('model')
   }
 
   // Model provider groupings
   const deepseekModels = models.filter((m) => m.provider === 'deepseek' || m.id.includes('deepseek'))
   const otherModels = models.filter((m) => m.provider !== 'deepseek' && !m.id.includes('deepseek'))
 
+  const handleModelHover = (m: ModelOption, el: HTMLElement) => {
+    cancelClearHover()
+    if (m.reasoningEnabled === false) {
+      setHoveredModelId(null)
+      return
+    }
+    if (menuRef.current) {
+      const menuRect = menuRef.current.getBoundingClientRect()
+      const rowRect = el.getBoundingClientRect()
+      setSubmenuTop(Math.max(0, rowRect.top - menuRect.top))
+    }
+    setHoveredModelId(m.id)
+  }
+
+  const renderModelItem = (m: ModelOption) => {
+    const isSelected = m.id === selectedModelId
+    const supportsReasoning = m.reasoningEnabled !== false
+    const isHovered = m.id === hoveredModel?.id
+    return (
+      <button
+        key={m.id}
+        type="button"
+        role="menuitemradio"
+        aria-checked={isSelected}
+        className={clsx(css.option, isSelected && css.selected, isHovered && css.optionHovered)}
+        onMouseEnter={(e) => handleModelHover(m, e.currentTarget)}
+        onMouseLeave={scheduleClearHover}
+        onFocus={(e) => handleModelHover(m, e.currentTarget)}
+        onClick={() => chooseModel(m.id)}
+      >
+        <ProviderIcon provider={m.provider || m.id} />
+        <span className={css.optionCopy}>
+          <span className={css.modelName}>{m.name}</span>
+          {m.description && <span className={css.description}>{m.description}</span>}
+        </span>
+        <span className={css.check}>
+          {isSelected ? <IconCheckOutline16 /> : supportsReasoning ? <IconChevronRightOutline14 className={css.cellChevron} /> : null}
+        </span>
+      </button>
+    )
+  }
+
   return (
     <div ref={rootRef} className={css.root} onKeyDown={onRootKeyDown} onBlur={onBlur}>
       {/* Trigger Button (Figma 313:14108) */}
-      <Tooltip label={effortLabel ? `${modelLabel} · ${effortLabel}` : modelLabel} delayMs={300}>
+      <Tooltip label={modelLabel} delayMs={300}>
         <button
           ref={triggerRef}
           type="button"
@@ -133,127 +189,103 @@ export function ModelSelect({
           onClick={() => {
             if (open) {
               setOpen(false)
-              setPane('root')
+              setPane('model')
             } else {
-              setPane('root')
+              setPane('model')
               setOpen(true)
             }
           }}
         >
           <ProviderIcon provider={currentModel?.provider || currentModel?.id || ''} size={16} />
           <span className={css.triggerLabel}>{modelLabel}</span>
-          {effortLabel && <span className={css.triggerEffort}>· {effortLabel}</span>}
           <IconChevronDownOutline14 className={clsx(css.chevron, open && css.chevronOpen)} />
         </button>
       </Tooltip>
 
-      {/* Two-Level Menu Dropdown (Figma 496:26454) */}
+      {/* Model Dropdown Menu */}
       {open && (
-        <div className={css.menu} role="menu">
-          {/* Level 1: Root Menu */}
-          {pane === 'root' && (
+        <div ref={menuRef} className={css.menu} role="menu">
+          {/* Model Selection Pane */}
+          {pane === 'model' && (
             <>
-              <button
-                type="button"
-                role="menuitem"
-                className={css.cell}
-                onClick={() => setPane('model')}
-              >
-                <span className={css.cellLabel}>Model</span>
-                <span className={css.cellValue}>{modelLabel}</span>
-                <IconChevronRightOutline14 className={css.cellChevron} />
-              </button>
+              <div className={css.groups} onScroll={() => setHoveredModelId(null)}>
+                {deepseekModels.length > 0 && (
+                  <section className={css.group}>
+                    <div className={css.groupTitle}>DeepSeek AI Models</div>
+                    {deepseekModels.map(renderModelItem)}
+                  </section>
+                )}
 
-              {hasReasoning && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.cell}
-                  onClick={() => setPane('effort')}
+                {otherModels.length > 0 && (
+                  <section className={css.group}>
+                    <div className={css.groupTitle}>Other Models</div>
+                    {otherModels.map(renderModelItem)}
+                  </section>
+                )}
+              </div>
+
+              {hoveredModel && (
+                <div
+                  className={css.effortSubmenu}
+                  style={{ top: submenuTop }}
+                  role="menu"
+                  aria-label={`Reasoning Effort cho ${hoveredModel.name}`}
+                  onMouseEnter={cancelClearHover}
+                  onMouseLeave={scheduleClearHover}
                 >
-                  <span className={css.cellLabel}>Reasoning Effort</span>
-                  <span className={css.cellValue}>{currentEffortObj.name}</span>
-                  <IconChevronRightOutline14 className={css.cellChevron} />
-                </button>
+                  <div className={css.groupTitle}>{hoveredModel.name} · Effort</div>
+                  {EFFORT_LEVELS.map((lvl) => {
+                    const isEffortSelected = hoveredModel.id === selectedModelId && lvl.id === (selectedEffort || 'high')
+                    return (
+                      <button
+                        key={lvl.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isEffortSelected}
+                        className={clsx(css.option, isEffortSelected && css.selected)}
+                        onClick={() => chooseModel(hoveredModel.id, lvl.id)}
+                      >
+                        <span className={css.optionCopy}>
+                          <span className={css.modelName}>{lvl.name}</span>
+                          {lvl.description && <span className={css.description}>{lvl.description}</span>}
+                        </span>
+                        <span className={css.check}>
+                          {isEffortSelected && <IconCheckOutline16 />}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
               )}
 
-              <button
-                type="button"
-                role="menuitem"
-                className={css.cell}
-                onClick={() => setPane('key')}
-              >
-                <span className={css.cellLabel}>Khóa API</span>
-                <span className={css.cellValue}>{keyLabel}</span>
-                <IconChevronRightOutline14 className={css.cellChevron} />
-              </button>
+              {onSelectLlmKey && (
+                <>
+                  <div className={css.divider} />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.cell}
+                    onClick={() => setPane('key')}
+                  >
+                    <span className={css.cellLabel}>Khóa API</span>
+                    <span className={css.cellValue}>{keyLabel}</span>
+                    <IconChevronRightOutline14 className={css.cellChevron} />
+                  </button>
+                </>
+              )}
             </>
           )}
 
-          {/* Level 2: Model Selection Pane */}
-          {pane === 'model' && (
-            <div className={css.groups}>
-              {deepseekModels.length > 0 && (
-                <section className={css.group}>
-                  <div className={css.groupTitle}>DeepSeek AI Models</div>
-                  {deepseekModels.map((m) => {
-                    const isSelected = m.id === selectedModelId
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isSelected}
-                        className={clsx(css.option, isSelected && css.selected)}
-                        onClick={() => chooseModel(m.id)}
-                      >
-                        <ProviderIcon provider={m.provider || m.id} />
-                        <span className={css.optionCopy}>
-                          <span className={css.modelName}>{m.name}</span>
-                          {m.description && <span className={css.description}>{m.description}</span>}
-                        </span>
-                        <span className={css.check}>
-                          {isSelected && <IconCheckOutline16 />}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </section>
-              )}
-
-              {otherModels.length > 0 && (
-                <section className={css.group}>
-                  <div className={css.groupTitle}>Other Models</div>
-                  {otherModels.map((m) => {
-                    const isSelected = m.id === selectedModelId
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isSelected}
-                        className={clsx(css.option, isSelected && css.selected)}
-                        onClick={() => chooseModel(m.id)}
-                      >
-                        <ProviderIcon provider={m.provider || m.id} />
-                        <span className={css.optionCopy}>
-                          <span className={css.modelName}>{m.name}</span>
-                          {m.description && <span className={css.description}>{m.description}</span>}
-                        </span>
-                        <span className={css.check}>
-                          {isSelected && <IconCheckOutline16 />}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </section>
-              )}
-            </div>
-          )}
-
-          {/* Level 2: API Key Selection Pane */}
+          {/* API Key Selection Pane */}
           {pane === 'key' && (
             <div className={css.groups}>
+              <button
+                type="button"
+                className={css.backBtn}
+                onClick={() => setPane('model')}
+              >
+                ← Quay lại chọn Model
+              </button>
               <section className={css.group}>
                 <div className={css.groupTitle}>Nguồn xử lý</div>
                 <button
@@ -311,36 +343,6 @@ export function ModelSelect({
                   <p className={css.description}>Chưa có khóa nào. Thêm khóa API trong Cài đặt → Khóa LLM.</p>
                 </section>
               )}
-            </div>
-          )}
-
-          {/* Level 2: Effort Selection Pane */}
-          {pane === 'effort' && (
-            <div className={css.groups}>
-              <section className={css.group}>
-                <div className={css.groupTitle}>Reasoning Effort</div>
-                {EFFORT_LEVELS.map((lvl) => {
-                  const isSelected = lvl.id === effort
-                  return (
-                    <button
-                      key={lvl.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isSelected}
-                      className={clsx(css.option, isSelected && css.selected)}
-                      onClick={() => chooseEffort(lvl.id)}
-                    >
-                      <span className={css.optionCopy}>
-                        <span className={css.modelName}>{lvl.name}</span>
-                        {lvl.description && <span className={css.description}>{lvl.description}</span>}
-                      </span>
-                      <span className={css.check}>
-                        {isSelected && <IconCheckOutline16 />}
-                      </span>
-                    </button>
-                  )
-                })}
-              </section>
             </div>
           )}
         </div>

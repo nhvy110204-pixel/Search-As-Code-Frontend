@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { IconCopyOutline16, IconCheckOutline16 } from '@/components/ui/icons'
+import { IconCopyOutline16, IconCheckOutline16, IconBranchOutline16 } from '@/components/ui/icons'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { writeClipboard } from '@/components/ui/clipboard'
 import type { MessageStats } from '@/types/chat'
@@ -9,11 +9,12 @@ export interface MessageIconActionsProps {
   text: string
   time?: number
   stats?: MessageStats
+  onFork?: () => void
   extraActions?: ReactNode
   className?: string
 }
 
-export function MessageIconActions({ text, time, stats, extraActions, className }: MessageIconActionsProps) {
+export function MessageIconActions({ text, time, stats, onFork, extraActions, className }: MessageIconActionsProps) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
@@ -40,6 +41,19 @@ export function MessageIconActions({ text, time, stats, extraActions, className 
           {copied ? <IconCheckOutline16 size={15} /> : <IconCopyOutline16 size={15} />}
         </button>
       </Tooltip>
+
+      {onFork && (
+        <Tooltip label="Tạo nhánh từ đoạn chat này">
+          <button
+            type="button"
+            className={css.button}
+            onClick={onFork}
+            aria-label="Tạo nhánh từ đoạn chat này"
+          >
+            <IconBranchOutline16 size={15} />
+          </button>
+        </Tooltip>
+      )}
 
       {extraActions}
 

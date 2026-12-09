@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type KeyboardEvent, type ChangeEvent } fro
 import type { AttachmentFile } from '@/types/chat'
 import { AttachmentRail } from '@/components/attachment/AttachmentRail'
 import { DropOverlay } from '@/components/attachment/DropOverlay'
-import { ModelSelect } from '@/components/model-selection/ModelSelect'
+import { ModelSelect, EFFORT_LEVELS } from '@/components/model-selection/ModelSelect'
 import { ContextMeter } from './ContextMeter'
 import { PopupSelectView, type CommandItem } from '@/components/commands/PopupSelectView'
 import {
@@ -41,6 +41,9 @@ export function InputBar({
   const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
+
+  const currentModel = availableModels.find((m) => m.id === selectedModelId) || availableModels[0]
+  const hasReasoning = currentModel?.reasoningEnabled !== false
 
   const activeSession = useChatStore((state) => {
     return state.sessions.find((s) => s.id === state.activeSessionId)
@@ -283,7 +286,25 @@ export function InputBar({
               onSelect={setSelectedModel}
             />
 
-            <ContextMeter totalTokens={contextMessageTokens} messageTokens={contextMessageTokens} />
+            {hasReasoning && (
+              <SelectDropdown
+                variant="pill"
+                placement="top-end"
+                value={selectedEffort || 'high'}
+                ariaLabel="Chọn mức độ suy luận"
+                title="Reasoning Effort"
+                options={EFFORT_LEVELS.map((lvl) => ({
+                  value: lvl.id,
+                  label: lvl.name,
+                  description: lvl.description,
+                }))}
+                onChange={(effortId) => setSelectedModel(selectedModelId, effortId)}
+              />
+            )}
+
+            {(activeMessages?.length ?? 0) > 0 && contextMessageTokens > 0 && (
+              <ContextMeter totalTokens={contextMessageTokens} messageTokens={contextMessageTokens} />
+            )}
 
             {isStreaming ? (
               <Tooltip label="Dừng phản hồi" delayMs={300}>

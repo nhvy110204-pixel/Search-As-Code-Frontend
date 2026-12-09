@@ -29,20 +29,28 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
   const { usage, fetchUsage } = useLlmKeysStore()
 
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [failed, setFailed] = useState(false)
 
   const cardRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     setLoading(true)
-    const ok = await fetchUsage()
-    setFailed(!ok)
-    setLoading(false)
+    if (manual) setRefreshing(true)
+    try {
+      const ok = await fetchUsage()
+      setFailed(!ok)
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
   }, [fetchUsage])
 
   useEffect(() => {
-    void refresh()
+    void refresh(false)
   }, [refresh])
 
   useLayoutEffect(() => {
@@ -52,7 +60,7 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
       const r = anchor.getBoundingClientRect()
       const h = cardRef.current?.offsetHeight ?? 0
       setPos({
-        left: Math.min(r.right + 8, window.innerWidth - 296),
+        left: Math.max(12, Math.min(r.right + 8, window.innerWidth - 296)),
         top: Math.max(12, r.bottom - h),
       })
     }
@@ -69,6 +77,7 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
     const onPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return
       if (cardRef.current?.contains(e.target) === true) return
+      if (anchorRef.current?.contains(e.target) === true) return
       onClose()
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,9 +103,7 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
 
   const usesUserKey = usage?.uses_user_key === true
   const byokMeta = usage?.byok_key_count ? `${usage.byok_key_count} khóa` : 'Chưa có'
-  const byokNote = usesUserKey
-    ? `Đang dùng ${usage?.effective_key_label || usage?.effective_provider || 'khóa của bạn'}${usage?.effective_model ? ` · ${usage.effective_model}` : ''}. Hạn mức token nền tảng không áp dụng cho các lượt này.`
-    : 'Thêm khóa API riêng để không bị tính vào hạn mức token nền tảng.'
+  const activeKeyName = usage?.effective_key_label || usage?.effective_provider || 'khóa của bạn'
 
   return createPortal(
     <div
@@ -136,10 +143,12 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
         ) : (
           <>
             <div className={css.ticks}>
-              <div
-                className={css.ticksFill}
-                style={{ '--fill': fillColor, width: `${tokenPercent}%` } as CSSProperties}
-              />
+              {tokenPercent > 0 && (
+                <div
+                  className={css.ticksFill}
+                  style={{ '--fill': fillColor, width: `${tokenPercent}%` } as CSSProperties}
+                />
+              )}
             </div>
             <div className={css.stats}>
               <span>Đã dùng {tokenPercent}%</span>
@@ -154,7 +163,20 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
           <span className={css.sectionTitle}>Khóa API của bạn</span>
           <span className={css.sectionMeta}>{usage ? byokMeta : ''}</span>
         </div>
-        <div className={css.note}>{usage ? byokNote : ''}</div>
+        <div className={css.note}>
+          {usage ? (
+            usesUserKey ? (
+              <>
+                Đang dùng <strong className={css.keyName}>{activeKeyName}</strong>
+                {usage.effective_model ? ` · ${usage.effective_model}` : ''}. Hạn mức token nền tảng không áp dụng cho các lượt này.
+              </>
+            ) : (
+              'Thêm khóa API riêng để không bị tính vào hạn mức token nền tảng.'
+            )
+          ) : (
+            ''
+          )}
+        </div>
       </div>
 
       <div className={css.foot}>
@@ -162,10 +184,11 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
           <button
             type="button"
             className={css.refresh}
-            onClick={() => void refresh()}
+            disabled={refreshing}
+            onClick={() => void refresh(true)}
             aria-label="Làm mới mức sử dụng"
           >
-            <IconRefreshOutline16 size={15} />
+            <IconRefreshOutline16 size={15} className={refreshing ? css.spinning : undefined} />
           </button>
         </Tooltip>
         <button

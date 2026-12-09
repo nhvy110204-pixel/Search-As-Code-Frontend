@@ -14,14 +14,18 @@ import css from './SidebarRoot.module.css'
 
 export interface SidebarRootProps {
   collapsed: boolean
+  isMobile?: boolean
   width?: number
   onToggleCollapse: () => void
+  onNavigate?: () => void
 }
 
 export function SidebarRoot({
   collapsed,
+  isMobile = false,
   width = 260,
   onToggleCollapse,
+  onNavigate,
 }: SidebarRootProps) {
   const { newSession } = useChatStore()
   const { getActiveProject, fetchProjects } = useProjectStore()
@@ -52,6 +56,7 @@ export function SidebarRoot({
   const handleNewChat = () => {
     newSession(activeProject?.id)
     navigateToChat()
+    onNavigate?.()
   }
 
   return (
@@ -62,7 +67,13 @@ export function SidebarRoot({
         !wide && everWide.current && css.railIn,
         collapsed && wide && css.fading,
       )}
-      style={wide ? { width: collapsed ? lastWideWidth.current : width } : undefined}
+      style={
+        isMobile
+          ? { width: '100%' }
+          : wide
+            ? { width: collapsed ? lastWideWidth.current : width }
+            : undefined
+      }
     >
       {/* 1. Logo row */}
       <div className={css.logoRow}>
@@ -111,7 +122,10 @@ export function SidebarRoot({
           type="button"
           className={clsx(css.navItem, currentView === 'projects' && css.navItemActive)}
           aria-label="Dự án"
-          onClick={() => navigateToProjects()}
+          onClick={() => {
+            navigateToProjects()
+            onNavigate?.()
+          }}
         >
           <span className={clsx(css.navIconSlot, css.folderSwap)}>
             <IconFolderClose16 size={18} className={css.iconClosed} />
@@ -126,10 +140,8 @@ export function SidebarRoot({
         <WorkspaceBrowser wide={wide} />
       </div>
 
-      {/* 5. Foot Area (Settings Old/New & User Profile) */}
+      {/* 5. Foot Area (User Profile) */}
       <div className={css.footArea}>
-        <div className={css.settingsRow} />
-
         <SidebarUserControl wide={wide} />
       </div>
     </div>
