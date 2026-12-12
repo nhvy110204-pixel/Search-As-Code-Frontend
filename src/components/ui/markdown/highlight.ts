@@ -14,8 +14,11 @@
  * languages pays neither the ~1.6 MB of grammar modules nor their synchronous
  * init. The first render of a lazy language falls back to plain text while its
  * grammar loads, then {@link onGrammarLoaded} notifies subscribers to re-render
- * with highlighting. An unknown or absent language falls back to plain text (no
- * highlighting, still monospace) — never an error.
+ * with highlighting. An explicitly unknown language falls back to plain text
+ * (no highlighting, still monospace) — never an error. A fence with NO
+ * language gets {@link detectLanguageHint}'s conservative signature match
+ * first (models routinely emit bare fences), and only stays plain when no
+ * signature matches.
  */
 
 import { createHighlighterCoreSync, createCssVariablesTheme } from 'shiki/core'
@@ -251,9 +254,61 @@ const warmupTimer = setTimeout(() => { highlighter() }, 0)
 ;(warmupTimer as { unref?: () => void }).unref?.()
 
 /**
+ * Conservative language guess for a fence with NO info string, from syntax
+ * signatures only — prose/output fences match nothing and stay plain.
+ * Returns a canonical grammar id present in {@link LANG_ALIASES}, or
+ * undefined. Python needs one strong declaration (import/def/class) or two
+ * weaker signals (`while ...:` suite, `print(`, decorator, dunder), so a
+ * lone `if x:` in another language's snippet cannot misfire on its own.
+ * @param code - the fence body.
+ * @returns the detected grammar id, or undefined when nothing matches.
+ */
+export function detectLanguageHint(code: string): string | undefined {
+  const trimmed = code.trim()
+  if (!trimmed) return undefined
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      JSON.parse(trimmed)
+      return 'json'
+    } catch {
+      /* not JSON — fall through to the signature checks */
+    }
+  }
+
+  const firstLine = trimmed.split('\n').find(line => line.trim()) ?? ''
+
+  if (/^#!.*\bpython3?\b/.test(firstLine)) return 'python'
+  if (/^#!\s*(?:\/usr)?\/bin\/(?:env\s+)?(?:bash|sh|zsh)\b/.test(firstLine)) return 'shellscript'
+
+  const pythonStrong = /^\s*(?:from\s+[\w.]+\s+import\b|import\s+\w+(?:\s+as\s+\w+)?\s*$|def\s+\w+\s*\(|class\s+\w+[^:\n]*:)/m
+  if (pythonStrong.test(trimmed)) return 'python'
+  let pythonSignals = 0
+  if (/^\s*(?:if|elif|else|while|for)\s+.*:\s*(?:#.*)?$/m.test(trimmed)) pythonSignals += 1
+  if (/^\s*print\s*\(/m.test(trimmed)) pythonSignals += 1
+  if (/^\s*@[\w.]+/m.test(trimmed)) pythonSignals += 1
+  if (/__\w+__/.test(trimmed)) pythonSignals += 1
+  if (pythonSignals >= 2) return 'python'
+
+  if (/^\s*\$ /.test(firstLine)) return 'shellscript'
+  if (/^\s{0,3}(?:sudo\s+)?(?:cd|echo|mkdir|rm|cp|mv|ls|cat|export|pip3?|npm|npx|yarn|pnpm|git|docker|kubectl|curl|wget)\b/.test(firstLine)) {
+    return 'shellscript'
+  }
+
+  if (/^\s*(?:import\s+[\w*{][^\n]*\bfrom\s*['"]|export\s+(?:default\s+)?(?:function|const|let|class|interface|type)\b|const\s+\w+\s*(?::[^=]+)?=|let\s+\w+\s*=|function\s+\w+\s*\()/m.test(trimmed)
+    || /console\.(?:log|error|warn)\s*\(/.test(trimmed)
+    || trimmed.includes('=>')) {
+    return 'typescript'
+  }
+
+  return undefined
+}
+
+/**
  * Highlight `code` into shiki's HTML (a single `<pre class="shiki">` tree)
- * when `lang` maps to a registered grammar; `undefined` means the caller
- * renders its plain fallback. A lazy grammar not yet loaded returns `undefined`
+ * when `lang` maps to a registered grammar; an absent `lang` first goes
+ * through {@link detectLanguageHint} and only then falls back to plain. A
+ * lazy grammar not yet loaded returns `undefined`
  * for this call and loads in the background; subscribe with
  * {@link onGrammarLoaded} to re-highlight once it registers.
  * @param code - the source text.
@@ -261,7 +316,7 @@ const warmupTimer = setTimeout(() => { highlighter() }, 0)
  * @returns the highlighted HTML, or `undefined` for unknown or not-yet-loaded languages.
  */
 export function highlightToHtml(code: string, lang: string | undefined): string | undefined {
-  const resolved = lang === undefined ? undefined : LANG_ALIASES.get(lang.toLowerCase())
+  const resolved = LANG_ALIASES.get((lang ?? detectLanguageHint(code) ?? '').toLowerCase())
   if (resolved === undefined) return undefined
   if (!ensureGrammar(resolved)) return undefined
   return highlighter().codeToHtml(code, { lang: resolved, theme: 'css-variables' })

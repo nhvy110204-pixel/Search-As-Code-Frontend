@@ -3,17 +3,19 @@ import type { AttachmentFile } from '@/types/chat'
 import { AttachmentRail } from '@/components/attachment/AttachmentRail'
 import { DropOverlay } from '@/components/attachment/DropOverlay'
 import { ModelSelect, EFFORT_LEVELS } from '@/components/model-selection/ModelSelect'
-import { ContextMeter } from './ContextMeter'
 import { PopupSelectView, type CommandItem } from '@/components/commands/PopupSelectView'
 import {
   Tooltip, SelectDropdown,
   IconSendOutline16, IconStopFill16, IconPlusOutline16, IconSparkle16,
   IconListPenOutline16, IconSearchOutline16, IconInspectOutline12,
-  IconBrowseOutline16, IconCodeOutline16,
+  IconBrowseOutline16, IconCodeOutline16, IconCloseOutline16,
 } from '@/components/ui'
 import { useChatStore } from '@/store/useChatStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useLlmKeysStore } from '@/store/useLlmKeysStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
+import { useProjectStore } from '@/store/useProjectStore'
+import { useViewStore } from '@/store/useViewStore'
 import css from './InputBar.module.css'
 
 const SLASH_COMMANDS: CommandItem[] = [
@@ -38,16 +40,36 @@ export function InputBar({
   onSendMessage,
   onStopStreaming,
 }: InputBarProps) {
-  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode } = useChatStore()
+  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, limitNotice, dismissLimitNotice } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
+  const openSettings = useSettingsStore((state) => state.openSettings)
 
   const currentModel = availableModels.find((m) => m.id === selectedModelId) || availableModels[0]
-  const hasReasoning = currentModel?.reasoningEnabled !== false
 
   const activeSession = useChatStore((state) => {
     return state.sessions.find((s) => s.id === state.activeSessionId)
   })
+
+  // Reasoning effort only applies to BYOK keys whose provider supports it;
+  // the project-default model has no effort selector.
+  const selectedKey = (keys || []).find((k) => k.id === (activeSession?.llmKeyId ?? null)) || null
+  const hasReasoning = selectedKey
+    ? ['anthropic', 'deepseek'].includes(selectedKey.provider)
+    : currentModel?.id !== 'platform-default' && currentModel?.reasoningEnabled === true
+
+  // Chat is grounded in project documents: sending needs a project that
+  // has at least one document (attached files count as supplied context).
+  const projects = useProjectStore((state) => state.projects)
+  const activeProjectId = useProjectStore((state) => state.activeProjectId)
+  const navigateToProjects = useViewStore((state) => state.navigateToProjects)
+  const effectiveProjectId = activeSession?.projectId || activeProjectId || null
+  const effectiveProject = effectiveProjectId ? projects.find((p) => p.id === effectiveProjectId) : undefined
+  const chatBlockReason: 'no-project' | 'no-documents' | null = !effectiveProjectId || (projects.length > 0 && !effectiveProject)
+    ? 'no-project'
+    : effectiveProject && effectiveProject.document_count === 0
+      ? 'no-documents'
+      : null
 
   const setSessionLlmKey = useChatStore((state) => state.setSessionLlmKey)
 
@@ -56,26 +78,12 @@ export function InputBar({
     if (keys.length === 0) void fetchKeys()
   }, [isAuthenticated, keys.length, fetchKeys])
 
-  const activeMessages = useChatStore((state) => {
-    const activeSession = state.sessions.find((s) => s.id === state.activeSessionId)
-    return activeSession?.messages
-  })
-
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
+  const isChatBlocked = chatBlockReason !== null && attachments.length === 0
   const [isDragging, setIsDragging] = useState(false)
   const [showCommands, setShowCommands] = useState(false)
   const [commandQuery, setCommandQuery] = useState('')
-
-  const lastPromptTokens = (() => {
-    for (let i = (activeMessages?.length ?? 0) - 1; i >= 0; i--) {
-      const stats = activeMessages?.[i]?.stats
-      if (typeof stats?.promptTokens === 'number' && stats.promptTokens > 0) return stats.promptTokens
-    }
-    return null
-  })()
-  const contextMessageTokens = lastPromptTokens
-    ?? Math.ceil((activeMessages ?? []).reduce((sum, m) => sum + (m.content?.length ?? 0) + (m.reasoning?.length ?? 0), 0) / 4)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -121,6 +129,7 @@ export function InputBar({
   const handleSend = () => {
     if (!requireAuth()) return
     if ((!text.trim() && attachments.length === 0) || isStreaming) return
+    if (isChatBlocked) return
     onSendMessage(text, attachments.length > 0 ? attachments : undefined)
     setText('')
     setAttachments([])
@@ -170,6 +179,53 @@ export function InputBar({
       }}
     >
       <DropOverlay active={isDragging} />
+
+      {isChatBlocked && (
+        <div className={`${css.notice} ${css.limitNotice}`} role="alert">
+          <span className={css.limitNoticeText}>
+            {chatBlockReason === 'no-project'
+              ? 'Chọn hoặc tạo dự án để bắt đầu trò chuyện trên tài liệu của dự án.'
+              : 'Dự án chưa có tài liệu nào. Thêm tài liệu vào dự án để bắt đầu chat.'}
+          </span>
+          <button
+            type="button"
+            className={css.limitNoticeAction}
+            onClick={() => navigateToProjects()}
+          >
+            {chatBlockReason === 'no-project' ? 'Chọn dự án' : 'Thêm tài liệu'}
+          </button>
+        </div>
+      )}
+
+      {limitNotice && (
+        <div className={`${css.notice} ${css.noticeError} ${css.limitNotice}`} role="alert">
+          <span className={css.limitNoticeText}>
+            {limitNotice.message.replace(/\*\*/g, '')}
+          </span>
+          {(limitNotice.code === 'daily_quota_exceeded' || limitNotice.code === 'budget_exceeded') && (
+            <button
+              type="button"
+              className={css.limitNoticeAction}
+              onClick={() => {
+                dismissLimitNotice()
+                openSettings('models')
+              }}
+            >
+              Thêm API key
+            </button>
+          )}
+          <Tooltip label="Đóng thông báo" delayMs={300}>
+            <button
+              type="button"
+              className={css.limitNoticeDismiss}
+              onClick={dismissLimitNotice}
+              aria-label="Đóng thông báo"
+            >
+              <IconCloseOutline16 size={14} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
 
       <div className={css.card}>
         {/* Floating Overlay Anchor for Popups */}
@@ -248,28 +304,32 @@ export function InputBar({
               </button>
             </Tooltip>
 
-            <div className={css.modes}>
-              <SelectDropdown
-                variant="pill"
-                placement="top"
-                value={isPlanMode ? 'plan' : 'chat'}
-                options={[
-                  {
-                    value: 'chat',
-                    label: 'Normal',
-                    description: 'Direct conversation & immediate response',
-                  },
-                  {
-                    value: 'plan',
-                    label: 'Plan Mode',
-                    description: 'Auto create and review action plan before execution',
-                  },
-                ]}
-                onChange={(val) => {
-                  if ((val === 'plan') !== isPlanMode) togglePlanMode()
-                }}
-              />
-            </div>
+            {/* Hero (new chat) already carries the mode/preset selector in
+                the workspace row above, so the pill would be a duplicate. */}
+            {!hero && (
+              <div className={css.modes}>
+                <SelectDropdown
+                  variant="pill"
+                  placement="top"
+                  value={isPlanMode ? 'plan' : 'chat'}
+                  options={[
+                    {
+                      value: 'chat',
+                      label: 'Normal',
+                      description: 'Direct conversation & immediate response',
+                    },
+                    {
+                      value: 'plan',
+                      label: 'Plan Mode',
+                      description: 'Auto create and review action plan before execution',
+                    },
+                  ]}
+                  onChange={(val) => {
+                    if ((val === 'plan') !== isPlanMode) togglePlanMode()
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           <div className={css.trailing}>
@@ -302,10 +362,6 @@ export function InputBar({
               />
             )}
 
-            {(activeMessages?.length ?? 0) > 0 && contextMessageTokens > 0 && (
-              <ContextMeter totalTokens={contextMessageTokens} messageTokens={contextMessageTokens} />
-            )}
-
             {isStreaming ? (
               <Tooltip label="Dừng phản hồi" delayMs={300}>
                 <button
@@ -319,11 +375,11 @@ export function InputBar({
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip label="Gửi tin nhắn (Enter)" delayMs={300}>
+              <Tooltip label={isChatBlocked ? (chatBlockReason === 'no-project' ? 'Chọn dự án trước khi gửi' : 'Thêm tài liệu vào dự án trước khi gửi') : 'Gửi tin nhắn (Enter)'} delayMs={300}>
                 <button
                   type="button"
                   className={css.primary}
-                  disabled={!text.trim() && attachments.length === 0}
+                  disabled={(!text.trim() && attachments.length === 0) || isChatBlocked}
                   onClick={handleSend}
                   aria-label="Gửi tin nhắn"
                 >

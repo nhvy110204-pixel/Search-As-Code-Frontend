@@ -21,6 +21,7 @@ import type { Key, ReactNode } from 'react'
 import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
+import { Tooltip } from '../Tooltip.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { renderTexToReact } from './katex.tsx'
 import type { PositionedBlock } from './incremental.ts'
@@ -131,6 +132,8 @@ export interface MarkdownRenderContext {
   readonly citationMarkers?: {
     readonly indexes: ReadonlySet<number>
     readonly displayIndexes?: ReadonlyMap<number, number>
+    /** Full-source tooltip/aria label per citation index; absent keeps the short label. */
+    readonly labels?: ReadonlyMap<number, string>
     readonly onOpen: (index: number) => void
   }
   /** Reference targets visible to this pass. */
@@ -315,16 +318,22 @@ function renderCitationMarkers(value: string, key: Key, context: MarkdownRenderC
     const start = match.index
     if (!markers.indexes.has(index)) continue
     if (start > cursor) parts.push(value.slice(cursor, start))
-    parts.push(
+    const displayIndex = markers.displayIndexes?.get(index) ?? index
+    const label = markers.labels?.get(index)
+    const markerButton = (
       <button
-        key={`${String(key)}-citation-${start}`}
         type="button"
         className={css.citationMarker}
-        aria-label={`Mở nguồn trích dẫn ${markers.displayIndexes?.get(index) ?? index}`}
+        aria-label={label ?? `Mở nguồn trích dẫn ${displayIndex}`}
         onClick={() => markers.onOpen(index)}
       >
-        [{markers.displayIndexes?.get(index) ?? index}]
-      </button>,
+        [{displayIndex}]
+      </button>
+    )
+    parts.push(
+      label !== undefined
+        ? <Tooltip key={`${String(key)}-citation-${start}`} label={label} side="top" delayMs={300}>{markerButton}</Tooltip>
+        : <Fragment key={`${String(key)}-citation-${start}`}>{markerButton}</Fragment>,
     )
     cursor = start + match[0].length
   }

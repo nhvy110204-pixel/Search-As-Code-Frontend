@@ -164,13 +164,17 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding-left: 8px;
+  /* Folder icon's left edge aligns with the composer placeholder text start
+   * below (card border + stack inset + button padding net out at -1px). */
+  padding-left: 0;
+  margin-left: -1px;
   flex-wrap: wrap;
 }
 
 @media (max-width: 640px) {
   .body > .workspaceRow {
     padding-left: 0;
+    margin-left: 0;
     justify-content: center;
     gap: 6px;
   }

@@ -927,6 +927,43 @@ export const IconLogoutOutline16 = ({ size = 16, className }: IconProps) => (
   </svg>
 )
 
+/** ic_ds_key_outline_16 — round-bow key (lucide KeyRound reference redrawn
+ * in this file's stroke style, scaled to the 16 grid). */
+export const IconKeyOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <g transform="translate(8 8) scale(0.86) translate(-8 -8)">
+      <path d="M1.7 11.6A1.3 1.3 0 0 0 1.3 12.6V14a0.7 0.7 0 0 0 .7.7h2a0.7 0.7 0 0 0 .7-.7v-.7a0.7 0.7 0 0 1 .7-.7h.7a0.7 0.7 0 0 0 .7-.7v-.7a0.7 0.7 0 0 1 .7-.7h.1a1.3 1.3 0 0 0 .9-.4l.5-.5a4.3 4.3 0 1 0-2.7-2.7Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="11" cy="5" r="0.4" fill="currentColor" />
+    </g>
+  </svg>
+)
+
+/** ic_ds_eye_outline_16 — eye (lucide Eye reference redrawn in this file's stroke style). */
+export const IconEyeOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M1.4 8.2a0.7 0.7 0 0 1 0-.5 7.2 7.2 0 0 1 13.3 0 .7.7 0 0 1 0 .5 7.2 7.2 0 0 1-13.3 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="8" cy="8" r="2" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+)
+
+/** ic_ds_eye_off_outline_16 — eye with slash (lucide EyeOff reference redrawn in this file's stroke style). */
+export const IconEyeOffOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M7.2 3.4a7.2 7.2 0 0 1 7.5 4.4 0.7 0.7 0 0 1 0 .5 7.2 7.2 0 0 1-1 1.7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M9.4 9.4a2 2 0 0 1-2.8-2.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M11.7 11.7a7.2 7.2 0 0 1-10.3-3.4.7.7 0 0 1 0-.5 7.2 7.2 0 0 1 3-3.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="m1.3 1.3 13.4 13.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+)
+
+/** ic_ds_flag_outline_16 — flag (lucide Flag reference redrawn in this file's stroke style). */
+export const IconFlagOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M2.7 10s.7-.7 2.7-.7 3.3 1.3 5.3 1.3 2.7-.7 2.7-.7V2s-.7.7-2.7.7-3.3-1.3-5.3-1.3-2.7.7-2.7.7Z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M2.7 10v4.7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+)
+
 /** ic_ds_pin_fill_12 — pinned session indicator */
 export const IconPinFill12 = ({ size = 12, className }: IconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">

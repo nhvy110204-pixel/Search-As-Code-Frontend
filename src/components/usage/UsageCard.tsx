@@ -59,8 +59,9 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
       if (!anchor) return
       const r = anchor.getBoundingClientRect()
       const h = cardRef.current?.offsetHeight ?? 0
+      const w = cardRef.current?.offsetWidth ?? 248
       setPos({
-        left: Math.max(12, Math.min(r.right + 8, window.innerWidth - 296)),
+        left: Math.max(12, Math.min(r.right + 8, window.innerWidth - w - 8)),
         top: Math.max(12, r.bottom - h),
       })
     }
@@ -188,7 +189,7 @@ export function UsageCard({ anchorRef, onClose }: UsageCardProps) {
             onClick={() => void refresh(true)}
             aria-label="Làm mới mức sử dụng"
           >
-            <IconRefreshOutline16 size={15} className={refreshing ? css.spinning : undefined} />
+            <IconRefreshOutline16 size={14} className={refreshing ? css.spinning : undefined} />
           </button>
         </Tooltip>
         <button

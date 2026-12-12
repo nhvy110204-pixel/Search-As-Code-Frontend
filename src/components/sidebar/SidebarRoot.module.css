@@ -1,5 +1,7 @@
-/* Sidebar column (figma 133:7629): vertical stack, padding 12/6, sidebar
-   fill + 1px right border painted by the layout column. Collapse is a
+/* Sidebar column (figma 133:7629): vertical stack, inline padding 12 and no
+   top padding — the logo row owns the 56px band aligned with the
+   conversation header. Sidebar fill + 1px right border painted by the
+   layout column. Collapse is a
    slide + crossfade, not a morph: the content holds its frozen expanded
    layout (inline width set by the component) and fades in place (.fading)
    while the sliding column (AppFrame grid tracks) clips it; the rail layout
@@ -8,10 +10,13 @@
 
 .root {
   --dsh-sidebar-inline-padding: 12px;
+  /* Session-row inline padding, shared with anchors that must land on the
+   * session menu's edge (see SidebarUserControl's wide anchor rect). */
+  --dsh-session-row-inline-padding: 6px;
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 6px var(--dsh-sidebar-inline-padding) 4px;
+  padding: 0 var(--dsh-sidebar-inline-padding) 4px;
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-primary);
@@ -22,11 +27,11 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* Rail geometry (figma rail spec): 36x36 control boxes centered in the 56px
-   rail (10px side padding), 12px vertical rhythm, 18px from the rail top to
-   the whale's box (24px to the 24-wide whale glyph itself). */
+/* Rail geometry: 36x36 control boxes centered in the 56px rail (10px side
+   padding), 12px vertical rhythm. The logo row spans the same 56px header
+   band as the wide layout, so its box centers on the header's center line. */
 .root.collapsed {
-  padding: 18px 10px 6px;
+  padding: 0 10px 6px;
 }
 
 .root.quietBars {
@@ -71,24 +76,27 @@
   from { opacity: 0; }
 }
 
-/* Logo row */
+/* Logo row: its 56px band is the conversation header's band (12px padding +
+ * 32px row), so the wordmark and toggle share the header row's center line. */
 .logoRow {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 60px;
+  height: 56px;
   padding: 0 8px;
   margin-bottom: 6px;
   box-sizing: border-box;
   overflow: hidden;
 }
 
+/* Box-to-box rhythm in the rail top cluster is a uniform 12px: the logo box
+ * sits 10px above its band's bottom edge, so only 2px of margin follows. */
 .collapsed .logoRow {
-  height: 36px;
+  height: 56px;
   padding: 0;
-  margin-bottom: 12px;
+  margin-bottom: 2px;
   justify-content: flex-start;
 }
 
@@ -240,7 +248,7 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   justify-content: center;
   gap: 0;
   border-radius: 8px;

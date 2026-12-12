@@ -15,14 +15,15 @@
   display: flex !important;
 }
 
-/* Wide Button */
+/* Wide Button — shares the sidebar row rhythm: 8px inline padding and
+ * icon/text gap with the nav rows; 40px tall (two text lines) vs their 34px. */
 .userTriggerWide {
   width: 100%;
-  height: 44px;
+  height: 40px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
+  gap: 8px;
+  padding: 2px 8px;
   border-radius: 8px;
   border: none;
   background: transparent;
@@ -114,7 +115,7 @@
 .displayName {
   font-family: var(--dsw-font-family);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
   overflow: hidden;

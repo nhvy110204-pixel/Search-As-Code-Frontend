@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { MarkdownText } from '@/components/ui/markdown/MarkdownText'
+import { citationOpenLabel } from '@/components/conversation/CitationEvidence'
 import type { CitationSource } from '@/types/chat'
 import css from './AssistantMarkdown.module.css'
 
@@ -34,6 +35,10 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           citationMarkers={onOpenCitation ? {
             indexes: new Set(citations.map((citation) => citation.index)),
             displayIndexes: citationDisplayIndexes,
+            labels: new Map(citations.map((citation) => [
+              citation.index,
+              citationOpenLabel(citation, citationDisplayIndexes.get(citation.index) ?? citation.index),
+            ])),
             onOpen: onOpenCitation,
           } : undefined}
         />

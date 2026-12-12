@@ -2,9 +2,8 @@ import { useState, useEffect } from 'react'
 import clsx from 'clsx'
 import { Modal } from '@/components/ui/Modal'
 import { FishLogo } from '@/components/ui/FishLogo'
-import { IconCloseOutline16, IconWarningOutline16, IconUserOutline16 } from '@/components/ui'
+import { IconCloseOutline16, IconWarningOutline16, IconUserOutline16, IconEyeOutline16, IconEyeOffOutline16 } from '@/components/ui'
 import { useAuthStore } from '@/store/useAuthStore'
-import { Eye, EyeOff } from 'lucide-react'
 import css from './LoginModal.module.css'
 
 export function LoginModal() {
@@ -191,7 +190,7 @@ export function LoginModal() {
                     onClick={() => setShowLoginPassword((v) => !v)}
                     aria-label={showLoginPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                   >
-                    {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showLoginPassword ? <IconEyeOffOutline16 size={16} /> : <IconEyeOutline16 size={16} />}
                   </button>
                 </div>
               </div>
@@ -267,7 +266,7 @@ export function LoginModal() {
                     onClick={() => setShowRegPassword((v) => !v)}
                     aria-label={showRegPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                   >
-                    {showRegPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showRegPassword ? <IconEyeOffOutline16 size={16} /> : <IconEyeOutline16 size={16} />}
                   </button>
                 </div>
               </div>

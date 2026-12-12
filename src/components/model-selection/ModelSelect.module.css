@@ -76,26 +76,6 @@
   transform: rotate(180deg);
 }
 
-.menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  width: min(260px, calc(100vw - 32px));
-  max-height: min(360px, calc(100vh - 96px));
-  overflow: visible;
-  padding: 4px;
-  border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
-  background: var(--dsw-specific-menu);
-  box-shadow: var(--dsw-shadow-lv3);
-  color: var(--dsw-alias-label-primary);
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-}
-
 .status,
 .empty {
   padding: 10px;
@@ -135,59 +115,6 @@
   cursor: pointer;
 }
 
-.groups {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.group + .group {
-  margin-top: 4px;
-}
-
-.groupTitle {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 5px 8px 3px;
-  background: var(--dsw-specific-menu);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 38px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 10px;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
-}
-
-.option:hover:not(:disabled),
-.option:focus-visible,
-.optionHovered {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.selected {
-  background: transparent;
-}
-
-.option:disabled {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
-}
-
 .optionCopy {
   display: flex;
   flex: 1;
@@ -195,12 +122,14 @@
   min-width: 0;
 }
 
+/* Two-line label content inside the shared Menu item: matches the small
+ * menu's 13px regular label, with the key label as a tertiary subtitle. */
 .modelName {
   overflow: hidden;
   color: inherit;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -214,11 +143,27 @@
   white-space: nowrap;
 }
 
-.check {
-  display: grid;
-  place-items: center;
-  flex: 0 0 18px;
+/* Project logo slot: same 18px box as ProviderIcon so option labels align
+ * across rows; the FishLogo artwork sits optically smaller inside its
+ * 24px canvas, hence the larger render size. */
+.projectLogo {
+  /* Flex centering (like Menu's itemIcon slot in the dropdown): the 22px
+   * logo overflows the 18px box evenly top/bottom instead of spilling down. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
   color: var(--dsw-alias-label-primary);
+}
+
+/* FishLogo artwork fills only ~60% of its canvas, so render it larger than
+ * the 14px provider icons (22px + no shrink) for equal optical size. */
+.projectLogoIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 
 /* Two-level root cells (figma 496:26454 .Menu_cell): 40px row, 10px side
@@ -246,12 +191,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.divider {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--dsw-alias-border-inverted);
-}
-
 .backBtn {
   display: flex;
   align-items: center;
@@ -274,36 +213,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.effortSubmenu {
-  position: absolute;
-  left: calc(100% + 6px);
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  width: 230px;
-  padding: 4px;
-  border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
-  background: var(--dsw-specific-menu);
-  box-shadow: var(--dsw-shadow-lv3);
-  color: var(--dsw-alias-label-primary);
-}
-
-.effortSubmenu::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -10px;
-  width: 10px;
-  height: 100%;
-}
-
-@media (max-width: 640px) {
-  .effortSubmenu {
-    display: none;
-  }
-}
-
 .cellLabel {
   flex: 1 1 auto;
   min-width: 0;
@@ -318,10 +227,5 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.cellChevron {
-  flex: 0 0 auto;
   color: var(--dsw-alias-label-tertiary);
 }

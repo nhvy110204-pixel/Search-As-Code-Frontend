@@ -371,7 +371,9 @@
   position: relative;
   flex: none;
   z-index: 7;
-  padding-bottom: 4px;
+  /* Dock clearance matches the composer's side clearance, so the card
+   * floats off the viewport's bottom edge instead of sitting on it. */
+  padding-bottom: var(--dsh-composer-side-clearance, 16px);
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0px,

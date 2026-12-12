@@ -109,7 +109,7 @@
 .sessionRow {
   height: 30px;
   gap: 4px;
-  padding: 0 6px;
+  padding: 0 var(--dsh-session-row-inline-padding, 6px);
   /* Mount fade: session rows appear by unfolding a group (or the tree
      mounting). Stable row keys keep already-visible rows from replaying it. */
   animation: row-in 150ms var(--ds-ease-in-out);

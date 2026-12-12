@@ -3,8 +3,11 @@ import { PlanModeControl } from '@/components/interactive/PlanModeControl'
 import {
   StateDot, Tooltip, IconRefreshOutline16, IconSettingsOutline16, IconFolderClose16
 } from '@/components/ui'
+import { useEffect } from 'react'
 import { useChatStore } from '@/store/useChatStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { useAuthStore } from '@/store/useAuthStore'
+import { useLlmKeysStore } from '@/store/useLlmKeysStore'
 import css from './Header.module.css'
 
 export function Header() {
@@ -12,6 +15,7 @@ export function Header() {
     availableModels,
     selectedModelId,
     setSelectedModel,
+    setSessionLlmKey,
     isPlanMode,
     togglePlanMode,
     activeWorkspaceId,
@@ -22,6 +26,13 @@ export function Header() {
   } = useChatStore()
 
   const { openSettings } = useSettingsStore()
+  const { isAuthenticated } = useAuthStore()
+  const { keys, fetchKeys } = useLlmKeysStore()
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    if (keys.length === 0) void fetchKeys()
+  }, [isAuthenticated, keys.length, fetchKeys])
 
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId)
   const activeSession = sessions.find((s) => s.id === activeSessionId)
@@ -34,6 +45,12 @@ export function Header() {
           models={availableModels}
           selectedModelId={selectedModelId}
           onSelect={setSelectedModel}
+          llmKeys={keys}
+          selectedLlmKeyId={activeSession?.llmKeyId ?? null}
+          onSelectLlmKey={(keyId) => {
+            if (!activeSession) return
+            void setSessionLlmKey(activeSession.id, keyId)
+          }}
         />
 
         {activeWs && (

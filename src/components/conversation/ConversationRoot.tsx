@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import clsx from 'clsx'
-import type { SessionStats } from '@/types/chat'
 import {
   Tooltip, BrandWordmark, FishLogo,
   IconFolderClose16, IconFolderOpen16, IconPanelLeftOutline16
@@ -14,7 +13,6 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { EmptyHero } from './EmptyHero'
 import { ChatView } from './ChatView'
 import { InputBar } from './InputBar'
-import { StatsLine } from './StatsLine'
 import { AgentPresetLabel } from '@/components/agent-preset/AgentPresetLabel'
 import { QuestionComposer } from '@/components/questions/QuestionComposer'
 import { PlanReviewPanel } from '@/components/questions/PlanReviewPanel'
@@ -79,27 +77,6 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
       </button>
     </Tooltip>
   )
-
-  const computedSessionStats = useMemo<SessionStats | undefined>(() => {
-    const userTurns = messages.filter((m) => m.role === 'user').length
-    const assistantMsgs = messages.filter((m) => m.role === 'assistant' && m.stats)
-    const totalSteps = messages.reduce((acc, m) => acc + (m.steps?.length || 0), 0)
-    if (userTurns === 0 && totalSteps === 0 && assistantMsgs.length === 0) return undefined
-
-    const llmMs = assistantMsgs.reduce((acc, m) => acc + (m.stats?.durationMs || 0), 0)
-    const outputTokens = assistantMsgs.reduce((acc, m) => acc + (m.stats?.tokens || 0), 0)
-    return {
-      turns: userTurns,
-      steps: totalSteps,
-      llmMs,
-      toolMs: 0,
-      ttftMs: 0,
-      ttftSteps: 0,
-      decodeMs: llmMs,
-      decodeTokens: outputTokens,
-      outputTokens,
-    }
-  }, [messages])
 
   const handleDownloadSessionLog = () => {
     if (!activeSession) return
@@ -288,14 +265,11 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                   }}
                 />
               ) : (
-                <>
-                  <InputBar
-                    isStreaming={isStreaming}
-                    onSendMessage={sendMessage}
-                    onStopStreaming={stopStreaming}
-                  />
-                  <StatsLine stats={activeSession?.stats ?? computedSessionStats} />
-                </>
+                <InputBar
+                  isStreaming={isStreaming}
+                  onSendMessage={sendMessage}
+                  onStopStreaming={stopStreaming}
+                />
               )}
             </div>
           </>

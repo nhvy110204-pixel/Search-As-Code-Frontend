@@ -16,7 +16,7 @@
   border: 0;
   border-radius: 5px;
   background: var(--dsw-alias-brand-subtle);
-  color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-brand-subtle-foreground);
   font: inherit;
   font-size: 0.82em;
   font-weight: 650;
@@ -27,12 +27,12 @@
 
 .citationMarker:hover,
 .citationMarker:focus-visible {
-  background: rgba(8, 120, 249, 0.18);
+  background: var(--dsw-alias-brand-subtle-hover);
   outline: none;
 }
 
 .citationMarker:focus-visible {
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
+  box-shadow: 0 0 0 2px var(--dsw-alias-brand-subtle-foreground);
 }
 
 .markdown strong {

@@ -97,8 +97,9 @@
   position: relative;
 }
 
-/* Menu cell (figma .Menu_cell): min-h 40, r10, pad 10/8, 14/22 primary,
- * gap 8 between leading icon / label / trailing check. */
+/* Menu cell (figma .Menu_cell): min-h 40, r10, pad 10/8, 14/22 regular
+ * primary, gap 8 between leading icon / label / trailing check. Weight is
+ * pinned here so every host menu renders identical text strokes. */
 .item {
   display: flex;
   align-items: center;
@@ -111,6 +112,7 @@
   background: transparent;
   cursor: pointer;
   font-size: 14px;
+  font-weight: 400;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
   text-align: left;
@@ -127,6 +129,38 @@
 
 .denseList .label {
   padding-block: 4px;
+}
+
+/* Small: between standard and compact — 13px type, 14px icon slot, 36px
+ * rows. For dense hosts (sidebar) whose surrounding text is 13-13.5px. */
+.list.smallList {
+  min-width: 200px;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.smallList .item {
+  min-height: 36px;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.smallList .itemIcon {
+  width: 14px;
+  height: 14px;
+}
+
+.smallList .separator {
+  margin: 4px 2px;
+}
+
+.smallList .label {
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .list.compactList,
@@ -172,7 +206,7 @@
   height: 16px;
   align-items: center;
   justify-content: center;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-primary);
 }
 
 .itemLabel {

@@ -137,6 +137,9 @@ export interface ModelOption {
   reasoningEnabled?: boolean
 }
 
+/** Id of the built-in project-default model option (no BYOK key attached). */
+export const PLATFORM_MODEL_ID = 'platform-default'
+
 export interface AgentPreset {
   id: string
   name: string

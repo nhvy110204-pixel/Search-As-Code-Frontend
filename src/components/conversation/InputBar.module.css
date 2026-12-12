@@ -35,6 +35,44 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
+.limitNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--dsw-radius-md, 12px);
+}
+
+.limitNoticeText {
+  flex: 1;
+  min-width: 0;
+}
+
+.limitNoticeAction {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.limitNoticeDismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
 .card {
   box-sizing: border-box;
   position: relative;

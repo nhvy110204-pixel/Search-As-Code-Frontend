@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Tooltip, Menu, type MenuEntry,
-  IconSettingsOutline14, IconUserOutline16, IconRightUpOutline14, IconClockOutline16, IconSparkle16
+  IconSettingsOutline14, IconUserOutline16, IconLogoutOutline16, IconClockOutline16, IconSparkle16
 } from '@/components/ui'
 import { UsageCard } from '@/components/usage/UsageCard'
 import { useAuthStore } from '@/store/useAuthStore'
@@ -43,6 +43,23 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
   }, [menuOpen, userId, fetchUsage])
 
   const closeUsage = useCallback(() => setUsageOpen(false), [])
+
+  // Wide mode: the chat session menu's left edge sits at its ellipsis anchor
+  // (trigger right - gap), and that anchor is inset from the sidebar content
+  // edge by the list edge inset + the session row's inline padding (the
+  // scrollbar tokens cancel out by design in WorkspaceBrowser's list). Shift
+  // the wide trigger rect left by the same two tokens so this menu — opened
+  // to the right of the trigger — shares the session menu's left edge.
+  const getWideAnchorRect = useCallback(() => {
+    const trigger = triggerRef.current
+    if (!trigger) return null
+    const rect = trigger.getBoundingClientRect()
+    const styles = getComputedStyle(trigger)
+    const edgeInset = Number.parseFloat(styles.getPropertyValue('--dsh-sidebar-inline-padding')) || 0
+    const rowPadding = Number.parseFloat(styles.getPropertyValue('--dsh-session-row-inline-padding')) || 0
+    const shift = edgeInset + rowPadding
+    return new DOMRect(rect.left - shift, rect.top, rect.width, rect.height)
+  }, [])
 
   const toggleMenu = () => {
     setUsageOpen(false)
@@ -95,17 +112,17 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
     {
       id: 'profile',
       label: 'Hồ sơ người dùng',
-      icon: <IconUserOutline16 size={15} />,
+      icon: <IconUserOutline16 size={14} />,
     },
     {
       id: 'settings',
       label: 'Cài đặt',
-      icon: <IconSettingsOutline14 size={15} />,
+      icon: <IconSettingsOutline14 size={14} />,
     },
     {
       id: 'usage',
       label: 'Mức sử dụng',
-      icon: <IconClockOutline16 size={15} />,
+      icon: <IconClockOutline16 size={14} />,
       value: usagePercent === null ? undefined : `${usagePercent}%`,
     },
     {
@@ -115,7 +132,7 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
     {
       id: 'logout',
       label: 'Đăng xuất',
-      icon: <IconRightUpOutline14 size={15} />,
+      icon: <IconLogoutOutline16 size={14} />,
       danger: true,
     },
   ]
@@ -199,8 +216,10 @@ export function SidebarUserControl({ wide }: SidebarUserControlProps) {
         onClose={() => setMenuOpen(false)}
         side="right"
         align="end"
+        small
         className={clsx(css.menuWrapper, wide && css.menuWrapperWide)}
         portal
+        getAnchorRect={wide ? getWideAnchorRect : undefined}
       />
       {usageOpen && <UsageCard anchorRef={triggerRef} onClose={closeUsage} />}
     </div>

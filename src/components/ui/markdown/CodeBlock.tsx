@@ -7,13 +7,13 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { writeClipboard } from '../clipboard.ts'
-import { grammarLoadCount, highlightToHtml, subscribeGrammarLoaded } from './highlight.ts'
+import { detectLanguageHint, grammarLoadCount, highlightToHtml, subscribeGrammarLoaded } from './highlight.ts'
 import css from './CodeBlock.module.css'
 
 export interface CodeBlockProps {
   /** The source text, rendered verbatim (trailing newline trimmed for display). */
   code: string
-  /** Grammar hint (markdown fence info string or a fixed caller id); unknown = plain. */
+  /** Grammar hint (markdown fence info string or a fixed caller id); absent = detected from the code, unknown = plain. */
   lang?: string | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
@@ -25,11 +25,12 @@ export interface CodeBlockProps {
 
 export function CodeBlock({ code, lang, className, copyLabel = 'Sao chép', copiedLabel = 'Đã sao chép' }: CodeBlockProps) {
   const trimmed = code.endsWith('\n') ? code.slice(0, -1) : code
+  const effectiveLang = lang ?? detectLanguageHint(trimmed)
   // Re-render when a lazy grammar finishes loading, so a fence that showed plain
   // text while its language's grammar imported picks up highlighting. The
   // snapshot value is opaque; only its change across renders drives the memo.
   const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
-  const html = useMemo(() => highlightToHtml(trimmed, lang), [trimmed, lang, loaded])
+  const html = useMemo(() => highlightToHtml(trimmed, effectiveLang), [trimmed, effectiveLang, loaded])
   const rootRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
 
@@ -60,7 +61,7 @@ export function CodeBlock({ code, lang, className, copyLabel = 'Sao chép', copi
     <div ref={rootRef} className={clsx(css.block, 'md-code-block', className)}>
       <div className={css.bannerWrap}>
         <div className={css.banner}>
-          <div className={css.infostring}>{lang ?? ''}</div>
+          <div className={css.infostring}>{effectiveLang ?? ''}</div>
           <div className={css.action}>
             <button type="button" className={css.copyButton} onClick={onCopy}>
               {copied ? copiedLabel : copyLabel}

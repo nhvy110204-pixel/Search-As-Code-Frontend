@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Languages, Flag } from 'lucide-react'
 import {
   IconEllipsisOutline16, IconDownloadOutline16, IconLightOutline16, IconDarkOutline16, IconFollowsystemOutline16,
+  IconGlobeOutline14, IconFlagOutline16,
   Tooltip
 } from '@/components/ui'
 import { useThemeStore } from '@/store/useThemeStore'
@@ -150,7 +150,7 @@ export function HeaderSettingsPopover({ onDownloadSessionLog }: { onDownloadSess
             className={css.menuItem}
             onClick={handleToggleLanguage}
           >
-            <Languages size={17} className={css.itemIcon} />
+            <IconGlobeOutline14 size={16} className={css.itemIcon} />
             <span className={css.itemLabel}>Language</span>
             <span className={css.itemValue}>{lang === 'vi' ? 'Tiếng Việt' : 'English'}</span>
           </button>
@@ -161,7 +161,7 @@ export function HeaderSettingsPopover({ onDownloadSessionLog }: { onDownloadSess
             className={css.menuItem}
             onClick={handleFeedback}
           >
-            <Flag size={17} className={css.itemIcon} />
+            <IconFlagOutline16 size={16} className={css.itemIcon} />
             <span className={css.itemLabel}>
               {feedbackSuccess ? '✓ Cảm ơn góp ý!' : 'Feedback'}
             </span>

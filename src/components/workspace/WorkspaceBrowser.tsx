@@ -13,7 +13,6 @@ import type { ChatSession } from '@/types/chat'
 import css from './WorkspaceBrowser.module.css'
 
 const INITIAL_VISIBLE_SESSIONS = 5
-const UNGROUPED_ID = '__ungrouped__'
 
 type SessionFilter = 'all' | 'pinned'
 
@@ -81,18 +80,11 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     })
   }, [sessions, sessionFilter])
 
-  const projectIdSet = useMemo(() => new Set(projects.map((p) => p.id)), [projects])
-
   const sortSessions = (list: ChatSession[]) =>
     [...list].sort((a, b) => {
       if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1
       return b.updatedAt - a.updatedAt
     })
-
-  const ungroupedSessions = useMemo(
-    () => sortSessions(activeSessions.filter((s) => !s.projectId || !projectIdSet.has(s.projectId))),
-    [activeSessions, projectIdSet]
-  )
 
   const searchFilteredSessions = useMemo(
     () =>
@@ -112,21 +104,17 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     setSearchQuery('')
   }
 
-  const handleNewSession = (projectId: string | null) => {
-    if (projectId) {
-      setActiveProject(projectId)
-      setExpandedIds((prev) => ({ ...prev, [projectId]: true }))
-    } else {
-      setExpandedIds((prev) => ({ ...prev, [UNGROUPED_ID]: true }))
-    }
+  const handleNewSession = (projectId: string) => {
+    setActiveProject(projectId)
+    setExpandedIds((prev) => ({ ...prev, [projectId]: true }))
     newSession(projectId)
     navigateToChat()
   }
 
-  const toggleWorkspace = (id: string, isVirtual: boolean) => {
+  const toggleWorkspace = (id: string) => {
     setExpandedIds((prev) => {
       const nextOpen = !prev[id]
-      if (nextOpen && !isVirtual) {
+      if (nextOpen) {
         setActiveProject(id)
         fetchSessionsForProject(id)
       }
@@ -226,7 +214,6 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     id: string,
     name: string,
     groupSessions: ChatSession[],
-    isVirtual: boolean,
     onDelete?: () => void
   ) => {
     const isOpen = !!expandedIds[id]
@@ -239,10 +226,9 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
         <ProjectRow
           workspace={{ id, name }}
           open={isOpen}
-          active={!isVirtual && activeProjectId === id}
-          isVirtual={isVirtual}
-          onToggle={() => toggleWorkspace(id, isVirtual)}
-          onNewSession={() => handleNewSession(isVirtual ? null : id)}
+          active={activeProjectId === id}
+          onToggle={() => toggleWorkspace(id)}
+          onNewSession={() => handleNewSession(id)}
           onDelete={onDelete}
         />
 
@@ -255,7 +241,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
                 selected={session.id === activeSessionId}
                 isRunning={isStreaming && session.id === activeSessionId}
                 isEditing={editingSessionId === session.id}
-                onSelect={() => handleSelectSession(session.id, isVirtual ? null : id)}
+                onSelect={() => handleSelectSession(session.id, id)}
                 onRename={() => {
                   setRenameSessionTarget(session)
                   setRenameSessionDraft(session.title)
@@ -291,7 +277,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     <div className={css.root}>
       {/* 1. Workspaces Header */}
       <div className={css.sectionHeader}>
-        <span className={css.sectionLabel}>Không gian</span>
+        <span className={css.sectionLabel}>Đoạn chat</span>
 
         <div className={css.headerActions}>
           <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>
@@ -353,12 +339,10 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
             const projectSessions = sortSessions(
               activeSessions.filter((s) => s.projectId === project.id)
             )
-            return renderGroup(project.id, project.name, projectSessions, false, () =>
+            return renderGroup(project.id, project.name, projectSessions, () =>
               deleteProject(project.id)
             )
           })}
-
-          {renderGroup(UNGROUPED_ID, 'Chưa phân nhóm', ungroupedSessions, true)}
         </div>
 
         {/* Bottom Fade Gradient */}

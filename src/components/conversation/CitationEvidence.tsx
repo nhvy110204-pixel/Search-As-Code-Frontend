@@ -1,44 +1,46 @@
 import type { CitationSource } from '@/types/chat'
+import { Tooltip } from '@/components/ui'
 import css from './CitationEvidence.module.css'
 
+/** Accessible/tooltip label for a citation marker, shared by inline and chip markers. */
+export function citationOpenLabel(citation: CitationSource, displayIndex: number): string {
+  return `Mở nguồn ${displayIndex}: ${citation.fileName || `Nguồn [${citation.index}]`}${citation.pageNumber ? `, trang ${citation.pageNumber}` : ''}`
+}
+
+export interface CitationMarkerItem {
+  citation: CitationSource
+  displayIndex: number
+}
+
+/**
+ * Compact [n] chips for citations NOT already cited inline in the message
+ * body — inline markers remain the single [n] affordance when present.
+ */
 export function CitationEvidenceList({
-  citations,
+  items,
   onOpen,
 }: {
-  citations: CitationSource[]
+  items: readonly CitationMarkerItem[]
   onOpen: (citation: CitationSource) => void
 }) {
+  if (items.length === 0) return null
   return (
-    <section className={css.sources} aria-label="Nguồn trích dẫn">
-      <h3 className={css.sourcesHeading}>Nguồn trích dẫn ({citations.length})</h3>
-      <div className={css.cardList}>
-        {citations.map((citation, position) => {
-          const displayIndex = position + 1
-          return (
-          <button
-            key={`${citation.index}-${citation.evidenceId || citation.documentId}`}
-            type="button"
-            className={css.evidenceCard}
-            onClick={() => onOpen(citation)}
-            aria-label={`Mở nguồn ${displayIndex}: ${citation.fileName}${citation.pageNumber ? `, trang ${citation.pageNumber}` : ''}`}
-          >
-            <span className={css.marker} aria-hidden="true">[{displayIndex}]</span>
-            <span className={css.cardContent}>
-              <span className={css.cardTitle}>{citation.fileName || `Nguồn [${citation.index}]`}</span>
-              <span className={css.cardMeta}>
-                {citation.pageNumber ? `Trang ${citation.pageNumber}` : 'Tài liệu'}
-                {citation.assetType ? ` · ${citation.assetType}` : ''}
-                {citation.score !== undefined && Number.isFinite(citation.score)
-                  ? ` · ${Math.round(citation.score * 100)}%`
-                  : ''}
-              </span>
-              {citation.snippet && <span className={css.snippet}>{citation.snippet}</span>}
-            </span>
-            <span className={css.openHint} aria-hidden="true">Xem trang</span>
-          </button>
-          )
-        })}
-      </div>
-    </section>
+    <div className={css.list} role="group" aria-label="Nguồn trích dẫn">
+      {items.map(({ citation, displayIndex }) => {
+        const label = citationOpenLabel(citation, displayIndex)
+        return (
+          <Tooltip key={`${citation.index}-${citation.evidenceId || citation.documentId}`} label={label} side="top" delayMs={300}>
+            <button
+              type="button"
+              className={css.markerButton}
+              onClick={() => onOpen(citation)}
+              aria-label={label}
+            >
+              [{displayIndex}]
+            </button>
+          </Tooltip>
+        )
+      })}
+    </div>
   )
 }

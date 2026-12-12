@@ -44,6 +44,24 @@ function sanitizeStepOutput(output: string): string {
     .trim()
 }
 
+/**
+ * Citation indexes already rendered as inline [n] markers in the body.
+ * Fenced/inline code is excluded first: the markdown renderer never turns
+ * code text into a marker, so a "[1]" shown as code must not suppress the
+ * fallback chip for that source.
+ */
+function referencedCitationIndexes(content: string | undefined): Set<number> {
+  const indexes = new Set<number>()
+  if (!content) return indexes
+  const prose = content
+    .replace(/(?:```|~~~)[\s\S]*?(?:```|~~~|$)/g, '')
+    .replace(/`[^`\n]*`/g, '')
+  for (const match of prose.matchAll(/\[(\d+)\]/g)) {
+    indexes.add(Number(match[1]))
+  }
+  return indexes
+}
+
 function StepsAccordion({ steps, streaming }: { steps: ToolStep[]; streaming: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const isOpen = streaming || expanded
@@ -185,6 +203,16 @@ export function MessageItem({
     if (citation) handleOpenCitation(citation)
   }, [handleOpenCitation, message.citations])
 
+  // Inline [n] markers are the single affordance when present; chips below
+  // cover only citations the body never referenced (displayIndex stays the
+  // citation's position in the full list, matching the inline numbering).
+  const unreferencedCitations = useMemo(() => {
+    const referenced = referencedCitationIndexes(message.content)
+    return (message.citations || [])
+      .map((citation, position) => ({ citation, displayIndex: position + 1 }))
+      .filter(({ citation }) => !referenced.has(citation.index))
+  }, [message.content, message.citations])
+
   if (isUser) {
     return (
       <div className={css.userRow}>
@@ -233,9 +261,9 @@ export function MessageItem({
         />
       )}
 
-      {/* 4. Validated citation evidence cards */}
-      {message.citations && message.citations.length > 0 && (
-        <CitationEvidenceList citations={message.citations} onOpen={handleOpenCitation} />
+      {/* 4. Compact [n] chips only for citations not already cited inline */}
+      {unreferencedCitations.length > 0 && (
+        <CitationEvidenceList items={unreferencedCitations} onOpen={handleOpenCitation} />
       )}
 
       {/* 5. Produced Artifacts / Files */}

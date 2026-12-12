@@ -19,7 +19,7 @@ body {
   --dsw-font-markdown-table-head: 500 15px/25px var(--dsw-font-family);
   --dsw-font-markdown-small: 14px/24px var(--dsw-font-family);
   --dsw-font-markdown-code: 14px/22px var(--ds-font-family-code);
-  --dsw-font-markdown-code-block: 13px/22px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 14px/24px var(--ds-font-family-code);
   --dsw-font-markdown-code-block-small: 12px/18px var(--ds-font-family-code);
 
   --dsw-font-xl-24: 600 24px/32px var(--dsw-font-family);

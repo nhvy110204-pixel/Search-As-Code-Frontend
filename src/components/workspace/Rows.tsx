@@ -32,7 +32,6 @@ export interface ProjectRowProps {
   workspace: ProjectRowItem
   open: boolean
   active: boolean
-  isVirtual?: boolean
   onToggle: () => void
   onNewSession: () => void
   onDelete?: () => void
@@ -42,7 +41,6 @@ export function ProjectRow({
   workspace,
   open,
   active,
-  isVirtual = false,
   onToggle,
   onNewSession,
   onDelete,
@@ -62,7 +60,7 @@ export function ProjectRow({
       label: 'New Session',
       icon: <IconPlusOutline16 size={14} />,
     },
-    ...(onDelete && !isVirtual
+    ...(onDelete
       ? [{
           id: 'delete',
           label: 'Xóa workspace',
@@ -113,6 +111,7 @@ export function ProjectRow({
           portal={true}
           side="right"
           align="start"
+          small
           anchor={
             <Tooltip label="Tùy chọn" delayMs={300}>
               <button
@@ -224,6 +223,7 @@ export function SessionRow({
           portal={true}
           side="right"
           align="start"
+          small
           anchor={
             <Tooltip label="Tùy chọn cuộc trò chuyện" delayMs={300}>
               <button

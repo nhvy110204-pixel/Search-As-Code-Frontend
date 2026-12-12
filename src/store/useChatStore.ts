@@ -1,14 +1,24 @@
 import { create } from 'zustand'
 import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice } from '@/services/api'
+import { PLATFORM_MODEL_ID } from '@/types/chat'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 
+export interface ChatLimitNotice {
+  code: ChatLimitCode
+  message: string
+}
+
 const DEFAULT_MODELS: ModelOption[] = [
-  { id: 'deepseek-reasoner', name: 'DeepSeek-R1 (Reasoner)', provider: 'DeepSeek', description: 'Tư duy suy nghĩ từng bước chuyên sâu (CoT Reasoning)', reasoningEnabled: true },
-  { id: 'deepseek-chat', name: 'DeepSeek-V3 (Chat)', provider: 'DeepSeek', description: 'Mô hình trò chuyện tốc độ cao, xử lý đa tác vụ mạnh mẽ' },
-  { id: 'claude-3-7-sonnet', name: 'Claude 3.7 Sonnet', provider: 'Anthropic', description: 'Mô hình suy luận kết hợp tác vụ lập trình cao cấp', reasoningEnabled: true },
-  { id: 'gpt-4o', name: 'GPT-4o', provider: 'OpenAI', description: 'Mô hình đa phương tiện toàn năng' },
+  // The default chat experience uses the project's platform model + quota;
+  // BYOK models only become selectable once the user saves their own key
+  // (see ModelSelect, which derives options from the user's keys).
+  { id: PLATFORM_MODEL_ID, name: 'Mặc định của dự án', provider: 'openai', description: 'Dùng model mặc định của dự án kèm hạn mức gói, không cần API key riêng', reasoningEnabled: false },
+  { id: 'deepseek-reasoner', name: 'DeepSeek-R1 (Reasoner)', provider: 'DeepSeek', description: 'Tư duy suy nghĩ từng bước chuyên sâu (CoT Reasoning) — cần thêm khóa DeepSeek', reasoningEnabled: true },
+  { id: 'deepseek-chat', name: 'DeepSeek-V3 (Chat)', provider: 'DeepSeek', description: 'Mô hình trò chuyện tốc độ cao, xử lý đa tác vụ mạnh mẽ — cần thêm khóa DeepSeek' },
+  { id: 'claude-3-7-sonnet', name: 'Claude 3.7 Sonnet', provider: 'Anthropic', description: 'Mô hình suy luận kết hợp tác vụ lập trình cao cấp — cần thêm khóa Anthropic', reasoningEnabled: true },
+  { id: 'gpt-4o', name: 'GPT-4o', provider: 'OpenAI', description: 'Mô hình đa phương tiện toàn năng — cần thêm khóa OpenAI' },
 ]
 
 interface ChatStore {
@@ -22,6 +32,7 @@ interface ChatStore {
   selectedEffort: string
   isPlanMode: boolean
   abortController: AbortController | null
+  limitNotice: ChatLimitNotice | null
 
   // Actions
   fetchSessionsForProject: (projectId: string) => Promise<void>
@@ -37,6 +48,7 @@ interface ChatStore {
   setSessionLlmKey: (sessionId: string, llmKeyId: string | null) => Promise<void>
   setMessageFeedback: (messageId: string, feedback: 'like' | 'dislike' | null) => void
   setSelectedModel: (modelId: string, effort?: string) => void
+  dismissLimitNotice: () => void
   togglePlanMode: () => void
   getActiveSession: () => ChatSession | undefined
 
@@ -66,7 +78,7 @@ function loadSavedSessions(): ChatSession[] {
       projectId: null,
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      modelId: 'deepseek-reasoner',
+      modelId: PLATFORM_MODEL_ID,
       messages: [
         {
           id: 'welcome-msg',
@@ -98,10 +110,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
     activeWorkspaceId: null,
     isStreaming: false,
     availableModels: DEFAULT_MODELS,
-    selectedModelId: 'deepseek-reasoner',
+    selectedModelId: PLATFORM_MODEL_ID,
     selectedEffort: 'high',
     isPlanMode: false,
     abortController: null,
+    limitNotice: null,
 
     getActiveSession: () => {
       const { sessions, activeSessionId } = get()
@@ -310,8 +323,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
 
       set((state) => {
+        // Model/key is a session preference, not conversation activity:
+        // do not bump updatedAt (recency/order in the sidebar stays put).
         const nextSessions = state.sessions.map((s) =>
-          s.id === sessionId ? { ...s, llmKeyId, updatedAt: Date.now() } : s
+          s.id === sessionId ? { ...s, llmKeyId } : s
         )
         saveSessions(nextSessions)
         return { sessions: nextSessions }
@@ -347,6 +362,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         }
       })
     },
+
+    dismissLimitNotice: () => set({ limitNotice: null }),
 
     togglePlanMode: () => {
       set((state) => ({ isPlanMode: !state.isPlanMode }))
@@ -399,6 +416,15 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
       const activeSession = get().getActiveSession()
       if (!activeSession) return
+
+      // Backstop for the composer's document gate: a project with no
+      // documents yet cannot be chatted against (attachments still can).
+      if (!attachments?.length) {
+        const projState = useProjectStore.getState()
+        const effectiveId = activeSession.projectId || projState.activeProjectId
+        const proj = effectiveId ? projState.projects.find((p) => p.id === effectiveId) : undefined
+        if (proj && proj.document_count === 0) return
+      }
 
       const userMsgId = `msg-user-${Date.now()}`
       const userMessage: ChatMessage = {
@@ -519,7 +545,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             : s
         )
         saveSessions(nextSessions)
-        return { sessions: nextSessions, activeSessionId: realSessionId, isStreaming: true }
+        return { sessions: nextSessions, activeSessionId: realSessionId, isStreaming: true, limitNotice: null }
       })
 
       const controller = new AbortController()
@@ -786,6 +812,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
             cancelReveal()
             flushPendingContent()
             const limitNotice = getLimitNotice(err)
+            if (limitNotice) {
+              const code = (err as { code?: ChatLimitCode }).code
+              if (code) set({ limitNotice: { code, message: limitNotice } })
+            }
             set((state) => {
               const nextSessions = state.sessions.map((s) => {
                 if (s.id !== realSessionId && s.id !== activeSession.id) return s
