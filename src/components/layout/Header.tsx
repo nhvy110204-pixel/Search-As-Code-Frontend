@@ -10,6 +10,10 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { useLlmKeysStore } from '@/store/useLlmKeysStore'
 import css from './Header.module.css'
 
+// NOTE: this Header is not mounted by the current layout (ConversationRoot
+// renders its own top bar). The per-model effort pill therefore lives only
+// in the composer (InputBar); do not add feature UI here expecting it to show.
+
 export function Header() {
   const {
     availableModels,

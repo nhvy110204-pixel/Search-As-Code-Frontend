@@ -51,8 +51,10 @@ export interface UserLLMKey {
   base_url?: string | null
   default_model?: string | null
   key_hint: string
-  is_default: boolean
   is_active: boolean
+  /** Model ids live-fetched for this credential, persisted server-side. */
+  discovered_models: string[]
+  discovered_at: string | null
 }
 
 export interface UsageSummary {
@@ -88,8 +90,59 @@ export async function listUserLLMKeys(): Promise<UserLLMKey[]> {
   return response.json()
 }
 
+export interface LlmProviderCatalog {
+  id: string
+  label: string
+  default_model: string | null
+  requires_model: boolean
+  supports_base_url: boolean
+  supports_reasoning_effort: boolean
+  api_keys_url: string | null
+  model_placeholder: string
+  models: string[]
+  /** Reasoning levels per model; models absent here accept none. */
+  efforts_by_model: Record<string, string[]>
+}
+
+export async function listLlmProviders(): Promise<LlmProviderCatalog[]> {
+  const response = await fetchWithAuth('/llm-providers/')
+  if (!response.ok) throw new Error('Không thể tải danh mục nhà cung cấp model')
+  return response.json()
+}
+
+export interface LlmModelDiscoveryResult {
+  provider: string
+  models: string[]
+  source: 'live'
+}
+
+/**
+ * Probe a not-yet-saved API key against the provider's live model list.
+ * Doubles as key verification: a rejected/unknown key surfaces the
+ * provider-facing error instead of models.
+ */
+export async function fetchProviderModels(payload: {
+  provider: string
+  api_key: string
+  base_url?: string | null
+}): Promise<LlmModelDiscoveryResult> {
+  const response = await fetchWithAuth('/llm-discovery/models', {
+    method: 'POST',
+    body: JSON.stringify({
+      provider: payload.provider,
+      api_key: payload.api_key,
+      ...(payload.base_url ? { base_url: payload.base_url } : {}),
+    }),
+  })
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(extractApiErrorMessage(errorData, 'Không thể lấy danh sách model từ nhà cung cấp'))
+  }
+  return response.json()
+}
+
 export async function createUserLLMKey(payload: {
-  provider: string; label: string; api_key: string; base_url?: string; default_model?: string; is_default: boolean
+  provider: string; label: string; api_key: string; base_url?: string; default_model?: string; discovered_models?: string[]
 }): Promise<UserLLMKey> {
   const response = await fetchWithAuth('/llm-keys/', { method: 'POST', body: JSON.stringify(payload) })
   if (!response.ok) throw new Error('Không thể lưu API key')
@@ -103,7 +156,7 @@ export async function updateUserLLMKey(
     api_key?: string
     base_url?: string | null
     default_model?: string | null
-    is_default?: boolean
+    discovered_models?: string[]
     is_active?: boolean
   },
 ): Promise<UserLLMKey> {
@@ -114,17 +167,19 @@ export async function updateUserLLMKey(
   return response.json()
 }
 
+/** Re-probe the provider with the stored credential and persist its model list. */
+export async function refreshDiscoveredUserLLMKey(id: string): Promise<UserLLMKey> {
+  const response = await fetchWithAuth(`/llm-keys/${id}/discover-models`, { method: 'POST' })
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(extractApiErrorMessage(errorData, 'Không thể lấy danh sách model từ nhà cung cấp'))
+  }
+  return response.json()
+}
+
 export async function deleteUserLLMKey(id: string): Promise<void> {
   const response = await fetchWithAuth(`/llm-keys/${id}`, { method: 'DELETE' })
   if (!response.ok) throw new Error('Không thể xóa API key')
-}
-
-export async function setUserLLMKeyDefault(id: string, is_default: boolean): Promise<UserLLMKey> {
-  const response = await fetchWithAuth(`/llm-keys/${id}`, {
-    method: 'PATCH', body: JSON.stringify({ is_default }),
-  })
-  if (!response.ok) throw new Error('Không thể cập nhật API key')
-  return response.json()
 }
 
 export async function fetchUsage(): Promise<UsageSummary> {
@@ -885,6 +940,7 @@ export async function streamChatMessage(
   sessionId?: string,
   parentId?: string,
   llmKeyId?: string | null,
+  reasoningEffort?: string | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -931,6 +987,7 @@ export async function streamChatMessage(
         message: lastUserMessage,
         ...(parentId ? { parent_id: parentId } : {}),
         ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         client_request_id: `req-${Date.now()}`,
       }),
       signal,
@@ -1010,20 +1067,29 @@ export async function streamChatMessage(
         // 3. Vector Retrieval / Search Visualizer Event
         if (eventName === 'agent.retrieval' || eventName === 'agent.search') {
           const sourceTitle = data.title || data.file_name || 'Tra cứu Qdrant'
-          const hitTitle = sourceTitle
-          const pageInfo = data.page_number ? ` (Trang ${data.page_number})` : ''
-          const scoreInfo = data.score !== undefined ? ` [Score: ${(Number(data.score) * 100).toFixed(0)}%]` : ''
-          const fullTitle = `🔍 ${hitTitle}${pageInfo}${scoreInfo}`
           const outputSnippet = data.snippet || data.content || data.output || 'Đã đối soát khớp đoạn trích liên quan.'
+          // Preview events arrive as soon as evidence is selected (before
+          // citation validation): render a progress chip only, and let the
+          // later validated citation event (same chunk-keyed step id)
+          // replace it and register the citation.
+          const isPreview = data.preview === true
+          const firstLine = outputSnippet
+            .split('\n')[0]
+            .replace(/^#+\s*/, '')
+            .replace(/[*_]/g, '')
+            .trim()
+            .slice(0, 64)
+          const pageLabel = data.page_number ? `Trang ${data.page_number}` : sourceTitle
+          const fullTitle = firstLine ? `${pageLabel} · ${firstLine}` : pageLabel
 
           callbacks.onStepUpdate?.({
-            id: `step-retrieval-${data.id || Date.now()}`,
+            id: `step-retrieval-${data.chunk_id || data.evidence_id || data.id || Date.now()}`,
             title: fullTitle,
             type: 'search',
             output: outputSnippet,
             status: 'ok',
           })
-          if (data.document_id) {
+          if (data.document_id && !isPreview) {
             callbacks.onCitation?.({
               index: Number.isInteger(data.evidence_index) && data.evidence_index > 0
                 ? data.evidence_index

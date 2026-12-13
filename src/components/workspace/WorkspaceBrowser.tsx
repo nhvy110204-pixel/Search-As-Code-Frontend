@@ -277,7 +277,7 @@ export function WorkspaceBrowser({ wide = true }: WorkspaceBrowserProps) {
     <div className={css.root}>
       {/* 1. Workspaces Header */}
       <div className={css.sectionHeader}>
-        <span className={css.sectionLabel}>Đoạn chat</span>
+        <span className={css.sectionLabel}>Gần đây</span>
 
         <div className={css.headerActions}>
           <Tooltip label="Tìm kiếm hội thoại" delayMs={500}>

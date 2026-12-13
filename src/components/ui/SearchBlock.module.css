@@ -55,6 +55,12 @@
   overflow-y: hidden;
 }
 
+/* Mirrors TerminalBlock's dimmed output: process/timeline bodies recede. */
+.block[data-dimmed] .body {
+  opacity: 0.56;
+}
+
+
 /* No wrapping: a match line or a path keeps its content on one row and scrolls
    sideways instead of folding. */
 .line {

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import { IconCheckOutline16, IconChevronDownOutline14 } from '@/components/ui/icons'
+import { Tooltip } from './Tooltip'
 import css from './SelectDropdown.module.css'
 
 export interface SelectOption {
@@ -22,6 +23,8 @@ export interface SelectDropdownProps {
   className?: string
   menuClassName?: string
   fullWidth?: boolean
+  /** Trigger tooltip text, rendered with the design-system Tooltip (never
+      the native title attribute). Defaults to the selected option label. */
   title?: string
   ariaLabel?: string
   icon?: ReactNode
@@ -86,22 +89,23 @@ export function SelectDropdown({
       className={clsx(css.root, (fullWidth || isForm) && css.rootFull, className)}
       onKeyDown={handleKeyDown}
     >
-      <button
-        type="button"
-        className={clsx(isForm ? css.triggerForm : css.triggerPill)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        disabled={disabled}
-        title={title || displayLabel}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
-          {icon || selectedOption?.icon}
-          <span className={css.triggerLabel}>{displayLabel}</span>
-        </div>
-        <IconChevronDownOutline14 className={clsx(css.chevron, open && css.chevronOpen)} />
-      </button>
+      <Tooltip label={title ?? displayLabel} side="top" delayMs={300} disabled={open}>
+        <button
+          type="button"
+          className={clsx(isForm ? css.triggerForm : css.triggerPill)}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+            {icon || selectedOption?.icon}
+            <span className={css.triggerLabel}>{displayLabel}</span>
+          </div>
+          <IconChevronDownOutline14 className={clsx(css.chevron, open && css.chevronOpen)} />
+        </button>
+      </Tooltip>
 
       {open && (
         <div

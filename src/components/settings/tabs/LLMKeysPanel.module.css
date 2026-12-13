@@ -1,94 +1,561 @@
 .root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   margin-top: 24px;
 }
 
-.description {
-  margin: 0 0 14px;
+/* Section headers ("Khóa của bạn" / "Thêm khóa mới") with meta on the left
+   and a trailing note or search control on the right. */
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.sectionTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.sectionMeta {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Sub-page header for the add form: back chevron + breadcrumb trail. */
+.subHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.backButton {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  /* Negative inset so the chevron glyph's left tip aligns with the form
+     text below instead of floating inside the button box. */
+  margin-left: -9px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.backButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.breadcrumb {
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
-  line-height: 1.45;
 }
 
-.card {
+.breadcrumbCurrent {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.savedNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+}
+
+.statusDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.statusDot[data-on] {
+  background: var(--dsw-alias-state-success-primary, #22c55e);
+}
+
+/* Existing keys are the primary content: their own card, rows clipped to
+ * its radius. The add form is a separate, secondary card below. */
+.listCard {
   padding: 0;
-  overflow: visible;
+  overflow: hidden;
+  /* Flat like the provider tiles below: no card border or fill. */
+  border: none;
+  background: transparent;
 }
 
-.form {
+/* Add-connection page: flat form directly on the page (no nested card),
+   matching the reference layout — label/help left, pill control right. */
+.addForm {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
+.addFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  /* In-flow directly below the model list card (not pinned); the settings
+     content area scrolls, so the footer stays reachable below the card.
+     Bottom padding keeps clear distance from the modal edge at max scroll. */
+  margin-top: 18px;
+  padding-bottom: 28px;
+}
+
+/* Footer actions are pills, matching the form's pill inputs/search. */
+.addFooter button {
+  border-radius: 999px;
+}
+
+/* Edit page footer: pinned to the bottom corner of the settings scrollport
+   (the add form's footer stays in-flow below its list instead). */
+.editFooter {
+  position: sticky;
+  /* Padding matches the add form's save-button distance from the edge at
+     full scroll once the scrollport's own bottom padding is counted, so
+     both pages align identically. */
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: 16px 0 4px;
+  background: var(--dsw-alias-bg-layer-2, #ffffff);
+}
+
+:global([data-theme="dark"]) .editFooter,
+:global(body[data-ds-dark-theme]) .editFooter {
+  background: #1e1e1f;
+}
+
+/* Model picker block (full-width under the API key field): search row on
+ * top, then a scrollable checkbox-style list for the chosen provider. */
+.formRowBlock {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
-.fields {
+/* Search pill and its text actions sit detached above the list card. */
+.modelControls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modelSearch {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.modelSearch:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.modelSearchIcon {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px 16px;
-  padding: 24px 22px 22px;
+  place-items: center;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.fields label {
-  display: flex;
+.modelSearchInput {
+  flex: 1;
   min-width: 0;
-  flex-direction: column;
-  gap: 8px;
+  border: none;
+  background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
 }
 
-.providerField {
+.modelSearchInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.modelActions {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
+  flex: none;
+  gap: 14px;
 }
 
-.fields input {
+.modelAction {
+  padding: 4px 2px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.modelAction:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.modelAction:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Icon-only refresh for live model discovery, aligned with the text actions. */
+.modelActionIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  flex: none;
+}
+
+.modelActionIcon:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.modelActionIcon:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.modelCard {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 18px;
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+}
+
+.modelList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 198px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  /* Fade the last row(s) like the reference: more models below the fold. */
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.modelRow:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.modelCheck {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--dsw-alias-border-l3);
+  border-radius: 4px;
+  color: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.modelRowSelected .modelCheck {
+  border-color: transparent;
+  background: var(--dsw-alias-state-business-primary);
+  color: #ffffff;
+}
+
+.modelEmpty {
+  padding: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* Provider picker grid (mirrors the Connections catalog): two columns of
+   quiet tiles, the chosen provider ringed. */
+.providerSearchWrap {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 220px;
+  max-width: 55%;
+}
+
+.providerSearchIcon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.providerSearch {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.providerSearch:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.providerSearch::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.providerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+  margin-bottom: 4px;
+}
+
+.providerTile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.providerTile:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.providerTileSelected {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent);
+}
+
+.providerCheck {
+  margin-left: auto;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* Hover/focus affordance on the tile's right edge: a quiet "+" reads as
+   "add with this provider" without competing with the selected check. */
+.providerPlus {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.providerTile:hover .providerPlus,
+.providerTile:focus-visible .providerPlus {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .providerPlus {
+    transition: none;
+  }
+}
+
+.noProvider {
+  grid-column: 1 / -1;
+  padding: 10px 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+}
+
+/* Add-form rows: label + help text on the left, control on the right —
+   the two-column settings row pattern used across the modal. */
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.formText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.formLabel {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.formHelp {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.inlineLink {
+  color: var(--dsw-alias-state-business-primary);
+  text-decoration: none;
+}
+
+.inlineLink:hover {
+  text-decoration: underline;
+}
+
+.formRow input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 42px;
-  padding: 0 12px;
+  height: 38px;
+  padding: 0 16px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
+  border-radius: 999px;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-bg-layer-1);
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   outline: none;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.fields input:focus {
+.formRow input:focus {
   border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
 }
 
-.fields input::placeholder {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.apiKeyField {
-  grid-column: 1 / -1;
-}
-
-.formFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 64px;
-  padding: 12px 22px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-.formHint {
+.formRow input::placeholder {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+}
+
+.passwordWrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.passwordWrap input {
+  padding-right: 40px;
+}
+
+/* With a trailing action (test connection), reserve room for both buttons. */
+.passwordWrapHasTrailing input {
+  padding-right: 76px;
+}
+
+.eyeButton,
+.testButton {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.eyeButton {
+  right: 6px;
+}
+
+.testButton {
+  right: 40px;
+}
+
+.eyeButton:hover,
+.testButton:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.eyeButton:disabled,
+.testButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Keyboard focus is visible on every custom control in this tab (the
+   global reset removes outlines; inputs already signal focus by border). */
+.providerTile:focus-visible,
+.backButton:focus-visible,
+.eyeButton:focus-visible,
+.testButton:focus-visible,
+.modelAction:focus-visible,
+.modelActionIcon:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.modelRow:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
 }
 
 .error {
@@ -106,14 +573,30 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  min-height: 58px;
-  padding: 12px 22px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding: 0;
+  border-radius: 12px;
+}
+
+.row:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.rowIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: transparent;
 }
 
 .rowMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -121,71 +604,67 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.badge {
-  background: rgba(8, 120, 249, 0.12);
-  color: #0878f9;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.badgeMuted {
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.editForm {
-  flex-basis: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--dsw-alias-border-l1);
-}
-
-.editFields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.editFields label {
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
-.editFields input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
+.rowTitle strong {
+  overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-2);
-  font: inherit;
-  font-size: 13.5px;
-  outline: none;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.editFields input:focus {
-  border-color: var(--dsw-alias-state-business-primary);
-}
-
-.editActions {
+.rowMeta {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowUrl {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Compact row action cluster: smaller icon buttons and switch. */
+.actions button {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+
+.actions button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dangerAction {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dangerAction:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .modalHint {
@@ -194,40 +673,14 @@
   font-size: 13px;
 }
 
-.row strong,
-.row small {
-  display: block;
-}
-
-.row strong {
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.row small {
-  margin-top: 3px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-
-.providerMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  vertical-align: middle;
-}
-
-.actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-}
-
 @media (max-width: 620px) {
-  .fields { grid-template-columns: 1fr; }
-  .apiKeyField { grid-column: auto; }
-  .row { align-items: flex-start; flex-direction: column; }
-  .formFooter { align-items: flex-start; flex-direction: column; }
+  .keyFields { grid-template-columns: 1fr; }
+  .wideField { grid-column: auto; }
+  .row { align-items: flex-start; }
+  .actions { flex-wrap: wrap; }
+  .formRow { grid-template-columns: 1fr; gap: 6px; }
+  .formText { padding-top: 0; }
+  .providerGrid { grid-template-columns: 1fr; }
+  .providerSearchWrap { width: 100%; max-width: 100%; }
+  .sectionHead { flex-wrap: wrap; }
 }

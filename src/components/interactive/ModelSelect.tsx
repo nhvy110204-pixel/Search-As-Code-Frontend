@@ -70,7 +70,7 @@ export function ModelSelect({
 
   const openAddKeySettings = () => {
     setOpen(false)
-    useSettingsStore.getState().openSettings('models')
+    useSettingsStore.getState().openSettings('api-keys')
   }
 
   const renderOption = (model: ModelOption, isSelected: boolean, onClick: () => void, suffix?: string) => (

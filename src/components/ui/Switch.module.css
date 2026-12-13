@@ -41,6 +41,40 @@
   transform: translateX(16px);
 }
 
+/* Compact pill for dense rows. */
+.pillSm {
+  width: 32px;
+  height: 19px;
+}
+
+.pillSm .knob {
+  width: 15px;
+  height: 15px;
+}
+
+.pillSm.pillChecked .knob {
+  transform: translateX(13px);
+}
+
+/* Dark theme: deepen the checked track (the alias token lightens it for
+   dark surfaces; at switch size it reads as unadapted light-mode blue)
+   and strengthen the knob shadow against dark backgrounds. */
+:global([data-theme="dark"]) .pillChecked {
+  background: var(--dsw-static-deepseek-500, #4176e6);
+}
+
+:global(body[data-ds-dark-theme]) .pillChecked {
+  background: var(--dsw-static-deepseek-500, #4176e6);
+}
+
+:global([data-theme="dark"]) .knob {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+:global(body[data-ds-dark-theme]) .knob {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
 .nativeInput {
   position: absolute;
   opacity: 0;

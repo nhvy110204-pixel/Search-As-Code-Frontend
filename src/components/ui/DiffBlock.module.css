@@ -40,6 +40,7 @@
   overflow-y: hidden;
 }
 
+
 /* No wrapping, no word-break: a diff is read by its indentation. */
 .line {
   min-height: var(--dsl-diff-line-height);

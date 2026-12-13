@@ -4,7 +4,7 @@ import {
   deleteUserLLMKey,
   fetchUsage,
   listUserLLMKeys,
-  setUserLLMKeyDefault,
+  refreshDiscoveredUserLLMKey,
   updateUserLLMKey,
   type UsageSummary,
   type UserLLMKey,
@@ -25,7 +25,7 @@ interface LlmKeysStore {
     api_key: string
     base_url?: string
     default_model?: string
-    is_default: boolean
+    discovered_models?: string[]
   }) => Promise<void>
   editKey: (
     id: string,
@@ -34,12 +34,13 @@ interface LlmKeysStore {
       api_key?: string
       base_url?: string | null
       default_model?: string | null
-      is_default?: boolean
+      discovered_models?: string[]
       is_active?: boolean
     },
   ) => Promise<void>
   removeKey: (id: string) => Promise<void>
-  makeDefault: (id: string) => Promise<void>
+  /** Re-probe with the stored credential; returns the persisted model list. */
+  refreshDiscovered: (id: string) => Promise<string[]>
 }
 
 export const useLlmKeysStore = create<LlmKeysStore>((set, get) => ({
@@ -95,9 +96,9 @@ export const useLlmKeysStore = create<LlmKeysStore>((set, get) => ({
     await get().fetchUsage()
   },
 
-  makeDefault: async (id) => {
-    await setUserLLMKeyDefault(id, true)
+  refreshDiscovered: async (id) => {
+    const updated = await refreshDiscoveredUserLLMKey(id)
     await get().fetchKeys()
-    await get().fetchUsage()
+    return updated.discovered_models ?? []
   },
 }))

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="560 10 2155 773">
+  <g fill="#111111">
+    <g transform="translate(442 213.84) scale(0.46)">
+      <path fill="#111111" fill-rule="evenodd" d="M300.0 396.0 L362.0 360.2 L489.5 433.8 L838.0 85.4 L888.0 56.5 L888.0 735.5 L826.0 699.7 L826.0 323.1 L688.0 323.1 L499.7 511.3 Z M826.0 185.1 L826.0 261.1 L750.0 261.1 Z"/>
+      <polygon fill="#111111" points="938.0,27.7 1000.0,-8.1 1000.0,800.1 938.0,764.3"/>
+    </g>
+    <path transform="translate(1002.6 541.0) scale(0.21837 -0.21837)" d="M600 0H369L11 993H221Q249 993 267.5 979.5Q286 966 293 947L438 440Q469 348 487 255Q497 301 509.5 346.5Q522 392 539 440L689 947Q696 967 714.0 980.0Q732 993 757 993H958Z"/>
+    <path transform="translate(1208.2 541.0) scale(0.21837 -0.21837)" d="M1240 0H1038Q1003 0 982.0 16.5Q961 33 951 58L867 319H378L295 59Q287 37 264.5 18.5Q242 0 209 0H4L488 1328H756ZM437 503H807L672 923Q660 954 647.0 995.5Q634 1037 621 1086Q609 1037 596.0 995.0Q583 953 572 922Z"/>
+    <path transform="translate(1473.2 541.0) scale(0.21837 -0.21837)" d="M405 0H141V1328H405Z"/>
+  </g>
+  <rect x="1691.6" y="278.0" width="700.0" height="236" rx="82" fill="#111111"/>
+  <text x="2041.6" y="456" fill="#ffffff"
+    font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="172" font-weight="600"
+    letter-spacing="7" text-anchor="middle">BETA</text>
+</svg>

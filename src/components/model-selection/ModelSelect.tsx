@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   IconChevronDownOutline14,
@@ -11,22 +11,15 @@ import {
 } from '@/components/ui'
 import type { ModelOption } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
-import type { UserLLMKey } from '@/services/api'
+import type { LlmProviderCatalog, UserLLMKey } from '@/services/api'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { useLlmCatalogStore } from '@/store/useLlmCatalogStore'
 import { providerLabel } from '@/constants/providers'
+import { resolveEffortForModel } from './effort'
 import css from './ModelSelect.module.css'
 
-export interface EffortLevel {
-  id: string
-  name: string
-  description?: string
-}
-
-export const EFFORT_LEVELS: EffortLevel[] = [
-  { id: 'low', name: 'Low', description: 'Optimized speed for simple questions' },
-  { id: 'medium', name: 'Medium', description: 'Balanced response speed and reasoning depth' },
-  { id: 'high', name: 'High', description: 'Maximum reasoning and comprehensive logical analysis' },
-]
+export { EFFORT_LEVELS, EFFORT_LABELS, effortIdsForModel, effortOptionsForModel, resolveEffortForModel } from './effort'
+export type { EffortLevel } from './effort'
 
 export interface ModelSelectProps {
   models: ModelOption[]
@@ -45,6 +38,16 @@ export function keyModelOptionId(keyId: string): string {
 
 const ADD_KEY_ID = '__add_key__'
 
+/** Display name for a BYOK key: its model, never the memo label alone. */
+export function displayModelForKey(
+  key: Pick<UserLLMKey, 'default_model' | 'provider' | 'label'>,
+  providers?: readonly LlmProviderCatalog[],
+): string {
+  return key.default_model
+    || providers?.find((p) => p.id === key.provider)?.default_model
+    || key.label
+}
+
 export function ModelSelect({
   models,
   selectedEffort,
@@ -55,6 +58,10 @@ export function ModelSelect({
   onSelect,
 }: ModelSelectProps) {
   const [open, setOpen] = useState(false)
+  const catalogProviders = useLlmCatalogStore((state) => state.providers)
+  const fetchCatalog = useLlmCatalogStore((state) => state.fetchProviders)
+
+  useEffect(() => { void fetchCatalog() }, [fetchCatalog])
 
   const activeKeys = llmKeys.filter((key) => key.is_active)
   const selectedKey = activeKeys.find((key) => key.id === selectedLlmKeyId) || null
@@ -83,18 +90,22 @@ export function ModelSelect({
   }
 
   const modelLabel = selectedKey
-    ? selectedKey.default_model || selectedKey.label
+    ? displayModelForKey(selectedKey, catalogProviders)
     : platformDisplayName
   const triggerProvider = selectedKey?.provider || platformModel.provider
 
   const openAddKeySettings = () => {
     setOpen(false)
-    useSettingsStore.getState().openSettings('models')
+    useSettingsStore.getState().openSettings('api-keys')
   }
 
   const chooseKey = (keyId: string | null) => {
     onSelectLlmKey?.(keyId)
-    onSelect(keyId === null ? PLATFORM_MODEL_ID : keyModelOptionId(keyId), selectedEffort)
+    const key = keyId === null ? null : activeKeys.find((k) => k.id === keyId) || null
+    const effort = key
+      ? resolveEffortForModel(catalogProviders, key.provider, displayModelForKey(key, catalogProviders), selectedEffort)
+      : selectedEffort
+    onSelect(keyId === null ? PLATFORM_MODEL_ID : keyModelOptionId(keyId), effort)
     setOpen(false)
   }
 
@@ -127,14 +138,13 @@ export function ModelSelect({
     menuItems.push({ type: 'separator', id: `sep-${group.provider}` })
     menuItems.push({ type: 'label', id: `group-${group.provider}`, text: providerLabel(group.provider) })
     for (const key of group.keys) {
-      const selected = selectedKey?.id === key.id
+      const modelName = displayModelForKey(key, catalogProviders)
       menuItems.push({
         id: key.id,
-        label: key.default_model
-          ? twoLineLabel(key.default_model, key.label)
-          : key.label,
+        // Name only: the model itself. Provider context stays in the group
+        // label and icon; no memo subtitle or default tag.
+        label: modelName,
         icon: <ProviderIcon provider={key.provider} size={14} />,
-        value: key.is_default && !selected ? 'Mặc định' : undefined,
         disabled: locked,
       })
     }

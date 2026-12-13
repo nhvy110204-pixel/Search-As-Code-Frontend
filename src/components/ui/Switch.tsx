@@ -8,6 +8,8 @@ export interface SwitchProps {
   label?: ReactNode
   description?: ReactNode
   disabled?: boolean
+  /** Compact 32x19 pill for dense rows (paired with 26px icon buttons). */
+  sm?: boolean
   className?: string
   id?: string
 }
@@ -18,6 +20,7 @@ export function Switch({
   label,
   description,
   disabled = false,
+  sm = false,
   className,
   id,
 }: SwitchProps) {
@@ -41,7 +44,7 @@ export function Switch({
         onChange={handleChange}
         className={css.nativeInput}
       />
-      <div className={clsx(css.pill, checked && css.pillChecked)}>
+      <div className={clsx(css.pill, sm && css.pillSm, checked && css.pillChecked)}>
         <div className={css.knob} />
       </div>
 

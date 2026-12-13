@@ -65,6 +65,7 @@
 
 .headerActions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
 }
@@ -112,14 +113,15 @@
   }
 }
 
+/* Tabs live in the header row beside the zoom/collapse actions; the list
+ * takes the remaining header width and scrolls horizontally when long. */
 .tabList {
   display: flex;
-  flex: none;
+  flex: 1 1 auto;
+  align-items: center;
   gap: 4px;
-  min-height: 38px;
+  min-width: 0;
   overflow-x: auto;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
   scrollbar-width: thin;
 }
 

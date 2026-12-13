@@ -167,6 +167,32 @@ export function RightPanel({
         />
       )}
       <header className={css.header}>
+        {tabs.length > 0 && (
+          <div className={css.tabList} role="tablist" aria-label="Nội dung đang mở">
+            {tabs.map((tab) => (
+              <div className={css.tabItem} key={tab.id}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab.id === activeTabId}
+                  className={css.tab}
+                  onClick={() => selectTab(sessionId, tab.id)}
+                >
+                  <span className={css.tabKind}>{tab.kind === 'pdf-page' ? 'PDF' : 'Code'}</span>
+                  <span className={css.tabTitle}>{tab.title}</span>
+                </button>
+                <button
+                  type="button"
+                  className={css.tabClose}
+                  onClick={() => closeTab(sessionId, tab.id)}
+                  aria-label={`Đóng ${tab.title}`}
+                >
+                  <IconCloseOutline16 size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className={css.headerActions}>
           <Tooltip label={fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} delayMs={300}>
             <button
@@ -196,33 +222,6 @@ export function RightPanel({
           </Tooltip>
         </div>
       </header>
-
-      {tabs.length > 0 && (
-        <div className={css.tabList} role="tablist" aria-label="Nội dung đang mở">
-          {tabs.map((tab) => (
-            <div className={css.tabItem} key={tab.id}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab.id === activeTabId}
-                className={css.tab}
-                onClick={() => selectTab(sessionId, tab.id)}
-              >
-                <span className={css.tabKind}>{tab.kind === 'pdf-page' ? 'PDF' : 'Code'}</span>
-                <span className={css.tabTitle}>{tab.title}</span>
-              </button>
-              <button
-                type="button"
-                className={css.tabClose}
-                onClick={() => closeTab(sessionId, tab.id)}
-                aria-label={`Đóng ${tab.title}`}
-              >
-                <IconCloseOutline16 size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
 
       <div className={css.body}>
         {activeTab?.kind === 'pdf-page' && <PdfPage tab={activeTab} />}

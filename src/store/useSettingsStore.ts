@@ -37,12 +37,15 @@ interface SettingsStore extends AppSettings {
   activeSettingsTab: string
   presets: AgentPreset[]
   selectedPresetId: string
+  /** Hide the modal content title (sub-pages that carry their own breadcrumb). */
+  hideContentTitle: boolean
 
   // Actions
   openSettings: (tab?: string) => void
   closeSettings: () => void
   setSettingsTab: (tab: string) => void
   setTab: (tab: string) => void
+  setHideContentTitle: (hidden: boolean) => void
 
   // Backward compatibility aliases
   isNewSettingsOpen?: boolean
@@ -76,10 +79,6 @@ const PRESET_STORAGE_KEY = 'chatbot_selected_preset_id'
 
 const defaultSettings: AppSettings = {
   apiKey: '',
-  baseUrl: 'https://api.deepseek.com/v1',
-  defaultModel: 'deepseek-reasoner',
-  temperature: 0.7,
-  maxTokens: 4096,
   systemPrompt: 'Bạn là trợ lý AI thông minh, thân thiện và chính xác.',
   language: 'vi',
   enableWebSearch: true,
@@ -129,6 +128,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
     activeNewHybridTab: 'general',
     presets: OFFICIAL_PRESETS,
     selectedPresetId: initialPresetId,
+    hideContentTitle: false,
 
     getActivePreset: () => {
       const { presets, selectedPresetId } = get()
@@ -136,7 +136,8 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
     },
 
     openSettings: (tab = 'general') => set({ isSettingsOpen: true, activeSettingsTab: tab }),
-    closeSettings: () => set({ isSettingsOpen: false }),
+    closeSettings: () => set({ isSettingsOpen: false, hideContentTitle: false }),
+    setHideContentTitle: (hidden) => set({ hideContentTitle: hidden }),
     setSettingsTab: (tab) => set({ activeSettingsTab: tab }),
     setTab: (tab) => set({ activeSettingsTab: tab }),
 
@@ -158,10 +159,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
         const next = { ...state, ...partial, apiKey: '' }
         const toSave: AppSettings = {
           apiKey: '',
-          baseUrl: next.baseUrl,
-          defaultModel: next.defaultModel,
-          temperature: next.temperature,
-          maxTokens: next.maxTokens,
           systemPrompt: next.systemPrompt,
           language: next.language,
           enableWebSearch: next.enableWebSearch,

@@ -237,6 +237,8 @@
   padding: 24px 28px;
   background: var(--dsw-alias-bg-layer-2, #ffffff);
   overflow-y: auto;
+  /* Keep the last row clear of the corner help button when scrolled down. */
+  scroll-padding-bottom: 56px;
   box-sizing: border-box;
 }
 
@@ -246,17 +248,22 @@
 }
 
 .content::-webkit-scrollbar {
-  width: 6px;
+  /* 8px to match the global floating-thumb treatment (2px transparent
+     border leaves a 4px visible thumb, same as everywhere else). */
+  width: 8px;
 }
 
 .content::-webkit-scrollbar-thumb {
-  background: #D8D8D8;
+  /* background-color (not the shorthand): the shorthand would reset
+     background-clip to border-box and defeat the global floating-thumb
+     treatment (2px transparent border + padding-box clip). */
+  background-color: #d8d8d8;
   border-radius: 6px;
 }
 
 :global([data-theme="dark"]) .content::-webkit-scrollbar-thumb,
 :global(body[data-ds-dark-theme]) .content::-webkit-scrollbar-thumb {
-  background: #444444;
+  background-color: #444444;
 }
 
 .contentHeader {
@@ -276,6 +283,10 @@
 
 /* Tab Content Slide & Fade In */
 .tabContent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   animation: tabSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
@@ -330,6 +341,38 @@
 :global(body[data-ds-dark-theme]) .modalClose:hover {
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
+}
+
+/* Corner help button: per-tab explanations live in its tooltip. Portaled
+ * to body (inline right/bottom pin it to the modal's corner) so the
+ * modal's overflow cannot clip the bubble. */
+.helpTip {
+  position: fixed;
+  z-index: 1100;
+}
+
+.helpButton {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.helpButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.helpButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 720px) {

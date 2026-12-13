@@ -76,6 +76,7 @@
   overflow-y: hidden;
 }
 
+
 /* One row per file line: a fixed gutter column, then the content. No wrapping —
    a source line's leading whitespace is meaningful and scrolls sideways. */
 .line {

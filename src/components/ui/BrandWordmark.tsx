@@ -7,12 +7,12 @@ import css from './BrandWordmark.module.css'
 export function BrandWordmark({ size = 26.5, className }: IconProps) {
   return (
     <img
-      src="/vai-harness-40-carlito-black-badge.svg"
+      src="/vai-beta-40-carlito-black-badge.svg"
       width={(size * 2155) / 773}
       height={size}
       className={[css.logo, className].filter(Boolean).join(' ')}
       style={{ objectFit: 'contain' }}
-      alt="VAI HARNESS"
+      alt="VAI BETA"
     />
   )
 }

@@ -178,7 +178,13 @@
 
 .trailing {
   flex: 0 1 auto;
-  gap: 8px;
+  gap: 10px;
+}
+
+/* Trim the effort pill's left padding so the visual text gap after the
+   model trigger matches the gap before the send button. */
+.effortPill > button {
+  padding-left: 6px;
 }
 
 .add {

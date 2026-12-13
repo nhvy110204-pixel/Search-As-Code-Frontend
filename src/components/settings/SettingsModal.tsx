@@ -1,17 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
   IconSettingsOutline16,
-  IconDataOutline16,
+  IconKeyOutline16,
   IconAgentPresetOutline16,
   IconPersonalizationOutline16,
   IconCloseOutline16,
   IconLogoutOutline16,
+  IconQuestionOutline14,
+  Tooltip,
 } from '@/components/ui'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { GeneralTab } from './tabs/GeneralTab'
-import { ModelsTab } from './tabs/ModelsTab'
+import { ApiKeysTab } from './tabs/ApiKeysTab'
 import { PresetsTab } from './tabs/PresetsTab'
 import { ToolsTab } from './tabs/ToolsTab'
 import css from './SettingsModal.module.css'
@@ -22,9 +25,15 @@ interface TabDef {
   icon: React.ReactNode
 }
 
+/** Per-tab explanations live in the corner help tooltip, not the tab body. */
+const TAB_HELP_TEXTS: Record<string, string> = {
+  'api-keys':
+    'API key cá nhân (BYOK): Khóa được mã hóa trên máy chủ; sau khi lưu chỉ hiển thị phần đuôi. Khi dùng khóa của bạn, hạn mức token của nền tảng không áp dụng cho các lượt trò chuyện đó.',
+}
+
 const TABS: TabDef[] = [
   { id: 'general', label: 'Chung & Giao diện', icon: <IconSettingsOutline16 size={16} /> },
-  { id: 'models', label: 'Mô hình & API', icon: <IconDataOutline16 size={16} /> },
+  { id: 'api-keys', label: 'API Keys', icon: <IconKeyOutline16 size={16} /> },
   { id: 'presets', label: 'Chế độ Agent', icon: <IconAgentPresetOutline16 size={16} /> },
   { id: 'tools', label: 'Công cụ & Tích hợp', icon: <IconPersonalizationOutline16 size={16} /> },
 ]
@@ -35,9 +44,30 @@ export function SettingsModal() {
     activeSettingsTab,
     closeSettings,
     setSettingsTab,
+    hideContentTitle,
   } = useSettingsStore()
 
   const { logout, isAuthenticated } = useAuthStore()
+
+  const modalRef = useRef<HTMLDivElement>(null)
+  const [helpPos, setHelpPos] = useState<{ right: number; bottom: number } | null>(null)
+
+  // Position the portaled help button at the modal's bottom-right corner.
+  useLayoutEffect(() => {
+    if (!isSettingsOpen) return
+    const place = () => {
+      const r = modalRef.current?.getBoundingClientRect()
+      if (r) {
+        setHelpPos({
+          right: window.innerWidth - r.right + 20,
+          bottom: window.innerHeight - r.bottom + 16,
+        })
+      }
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [isSettingsOpen, activeSettingsTab])
 
   // Close on Escape key
   useEffect(() => {
@@ -60,6 +90,7 @@ export function SettingsModal() {
 
       {/* Main Settings Modal */}
       <div
+        ref={modalRef}
         className={css.modal}
         role="dialog"
         aria-modal="true"
@@ -121,17 +152,32 @@ export function SettingsModal() {
 
         {/* Right Content Area */}
         <main className={css.content}>
-          <div className={css.contentHeader}>
-            <h3 className={css.contentTitle}>{currentTab.label}</h3>
-          </div>
+          {!hideContentTitle && (
+            <div className={css.contentHeader}>
+              <h3 className={css.contentTitle}>{currentTab.label}</h3>
+            </div>
+          )}
 
           <div key={activeSettingsTab} className={css.tabContent}>
             {activeSettingsTab === 'general' && <GeneralTab />}
-            {activeSettingsTab === 'models' && <ModelsTab />}
+            {activeSettingsTab === 'api-keys' && <ApiKeysTab />}
             {activeSettingsTab === 'presets' && <PresetsTab />}
             {activeSettingsTab === 'tools' && <ToolsTab />}
           </div>
         </main>
+
+        {/* Portaled to body: inside the modal its overflow would clip the
+            tooltip bubble when it flips below the corner button. */}
+        {!hideContentTitle && TAB_HELP_TEXTS[activeSettingsTab] && helpPos && createPortal(
+          <div className={css.helpTip} style={{ right: helpPos.right, bottom: helpPos.bottom }}>
+            <Tooltip label={TAB_HELP_TEXTS[activeSettingsTab]} side="top" delayMs={200} maxWidth={300}>
+              <button type="button" className={css.helpButton} aria-label="Giải thích thêm">
+                <IconQuestionOutline14 size={16} />
+              </button>
+            </Tooltip>
+          </div>,
+          document.body,
+        )}
       </div>
     </div>
   )

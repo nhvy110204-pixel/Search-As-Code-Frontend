@@ -150,10 +150,6 @@ export interface AgentPreset {
 
 export interface AppSettings {
   apiKey: string
-  baseUrl: string
-  defaultModel: string
-  temperature: number
-  maxTokens: number
   systemPrompt: string
   language: 'vi' | 'en' | 'zh'
   enableWebSearch: boolean

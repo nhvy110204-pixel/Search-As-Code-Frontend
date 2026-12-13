@@ -4,6 +4,9 @@ import { PLATFORM_MODEL_ID } from '@/types/chat'
 import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
+import { useLlmKeysStore } from './useLlmKeysStore'
+import { useLlmCatalogStore } from './useLlmCatalogStore'
+import { effortIdsForModel, defaultEffortId } from '@/components/model-selection/effort'
 
 export interface ChatLimitNotice {
   code: ChatLimitCode
@@ -165,6 +168,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const targetProjectId = projectId || useProjectStore.getState().activeProjectId
       const { isAuthenticated } = useAuthStore.getState()
 
+      // New sessions start on the platform tier; attach a BYOK key from the
+      // composer model dropdown when needed.
       let newId = `session-${Date.now()}`
 
       if (isAuthenticated && targetProjectId) {
@@ -178,6 +183,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         id: newId,
         title: 'Cuộc trò chuyện mới',
         projectId: targetProjectId,
+        llmKeyId: null,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         modelId: get().selectedModelId,
@@ -357,7 +363,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         saveSessions(nextSessions)
         return {
           selectedModelId: modelId,
-          selectedEffort: effort || state.selectedEffort,
+          // '' is a real choice (Auto/provider default), not "unchanged".
+          selectedEffort: effort !== undefined ? effort : state.selectedEffort,
           sessions: nextSessions,
         }
       })
@@ -657,6 +664,26 @@ export const useChatStore = create<ChatStore>((set, get) => {
             : undefined)
         : undefined
 
+      // Send only a level the selected key's model actually accepts;
+      // anything else (platform tier, non-reasoning model, Auto) sends
+      // nothing and the provider default applies.
+      let reasoningEffortToSend: string | null = null
+      const sendKeyId = activeSession.llmKeyId ?? null
+      if (sendKeyId) {
+        const sendKey = useLlmKeysStore.getState().keys.find((k) => k.id === sendKeyId)
+        if (sendKey) {
+          const catalogProviders = useLlmCatalogStore.getState().providers
+          const sendModel = sendKey.default_model
+            || catalogProviders.find((p) => p.id === sendKey.provider)?.default_model
+            || null
+          const ids = effortIdsForModel(catalogProviders, sendKey.provider, sendModel ?? undefined)
+          if (ids.length > 0) {
+            const wanted = get().selectedEffort
+            reasoningEffortToSend = wanted && ids.includes(wanted) ? wanted : (defaultEffortId(ids) ?? null)
+          }
+        }
+      }
+
       await streamChatMessage(
         updatedMessages,
         get().selectedModelId,
@@ -840,7 +867,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         controller.signal,
         realSessionId,
         parentMessageId,
-        activeSession.llmKeyId ?? null
+        activeSession.llmKeyId ?? null,
+        reasoningEffortToSend
       )
     },
   }

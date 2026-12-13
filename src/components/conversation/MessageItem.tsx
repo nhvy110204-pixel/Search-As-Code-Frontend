@@ -115,12 +115,16 @@ function renderStepBlock(step: ToolStep) {
         />
       )
     case 'search':
+      // Timeline evidence previews: muted and not copyable, same treatment
+      // as generated code / sandbox output above.
       return (
         <SearchBlock
           key={step.id}
           kind="matches"
           truncated={false}
           total={1}
+          dimmed
+          copyable={false}
           files={[{ path: step.title || 'search-result', matches: [{ lineNumber: 1, line: step.output }] }]}
         />
       )

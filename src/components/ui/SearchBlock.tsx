@@ -52,6 +52,10 @@ interface SearchBlockCommon {
   maxLines?: number | undefined
   /** Extra class merged onto the wrapper. */
   className?: string | undefined
+  /** Render the result body muted (mirrors TerminalBlock's dimmed output). */
+  dimmed?: boolean | undefined
+  /** Show the copy control (default true). */
+  copyable?: boolean | undefined
 }
 
 /** Props for the grouped-matches (`grep`) shape. */
@@ -171,7 +175,7 @@ function rowKey(row: SearchRow): string {
  * @returns the search block element.
  */
 export function SearchBlock(props: SearchBlockProps) {
-  const { truncated, total, maxLines = DEFAULT_SEARCH_MAX_LINES, className } = props
+  const { truncated, total, maxLines = DEFAULT_SEARCH_MAX_LINES, className, dimmed = false, copyable = true } = props
   const [expanded, setExpanded] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set())
 
@@ -237,10 +241,10 @@ export function SearchBlock(props: SearchBlockProps) {
   }
 
   return (
-    <div className={clsx(css.block, className)} data-search={props.kind}>
+    <div className={clsx(css.block, className)} data-search={props.kind} data-dimmed={dimmed ? '' : undefined}>
       <div className={css.header}>
         <span className={css.summary}>{summaryText(props, shown, truncated, total)}</span>
-        {!empty && (
+        {copyable && !empty && (
           <button type="button" className={css.copyButton} onClick={onCopy}>
             {copied ? 'Đã sao chép' : 'Sao chép'}
           </button>

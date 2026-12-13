@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type KeyboardEvent, type ChangeEvent } fro
 import type { AttachmentFile } from '@/types/chat'
 import { AttachmentRail } from '@/components/attachment/AttachmentRail'
 import { DropOverlay } from '@/components/attachment/DropOverlay'
-import { ModelSelect, EFFORT_LEVELS } from '@/components/model-selection/ModelSelect'
+import { ModelSelect, EFFORT_LEVELS, displayModelForKey, effortOptionsForModel } from '@/components/model-selection/ModelSelect'
 import { PopupSelectView, type CommandItem } from '@/components/commands/PopupSelectView'
 import {
   Tooltip, SelectDropdown,
@@ -13,6 +13,7 @@ import {
 import { useChatStore } from '@/store/useChatStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useLlmKeysStore } from '@/store/useLlmKeysStore'
+import { useLlmCatalogStore } from '@/store/useLlmCatalogStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { useProjectStore } from '@/store/useProjectStore'
 import { useViewStore } from '@/store/useViewStore'
@@ -43,6 +44,7 @@ export function InputBar({
   const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, limitNotice, dismissLimitNotice } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
+  const catalogProviders = useLlmCatalogStore((state) => state.providers)
   const openSettings = useSettingsStore((state) => state.openSettings)
 
   const currentModel = availableModels.find((m) => m.id === selectedModelId) || availableModels[0]
@@ -51,12 +53,26 @@ export function InputBar({
     return state.sessions.find((s) => s.id === state.activeSessionId)
   })
 
-  // Reasoning effort only applies to BYOK keys whose provider supports it;
-  // the project-default model has no effort selector.
+  // Reasoning effort is per model, not per provider: the catalog declares
+  // levels for some models of a provider (gpt-5) and none for others
+  // (gpt-4o-mini). The pill appears only when the selected key's model
+  // declares levels; the platform tier has no effort selector.
   const selectedKey = (keys || []).find((k) => k.id === (activeSession?.llmKeyId ?? null)) || null
-  const hasReasoning = selectedKey
-    ? ['anthropic', 'deepseek'].includes(selectedKey.provider)
-    : currentModel?.id !== 'platform-default' && currentModel?.reasoningEnabled === true
+  const selectedKeyModel = selectedKey ? displayModelForKey(selectedKey, catalogProviders) : null
+  const catalogEffortOptions = selectedKey && selectedKeyModel
+    ? effortOptionsForModel(catalogProviders, selectedKey.provider, selectedKeyModel)
+    : []
+  const effortOptions = catalogEffortOptions.length > 1
+    ? catalogEffortOptions
+    : !selectedKey && currentModel?.id !== 'platform-default' && currentModel?.reasoningEnabled === true
+      ? EFFORT_LEVELS
+      : []
+  const effectiveEffort = effortOptions.some((o) => o.id === selectedEffort)
+    ? selectedEffort
+    : (effortOptions.find((o) => o.id === 'high')?.id
+      ?? effortOptions.find((o) => o.id === 'adaptive')?.id
+      ?? effortOptions[effortOptions.length - 1]?.id
+      ?? '')
 
   // Chat is grounded in project documents: sending needs a project that
   // has at least one document (attached files count as supplied context).
@@ -208,7 +224,7 @@ export function InputBar({
               className={css.limitNoticeAction}
               onClick={() => {
                 dismissLimitNotice()
-                openSettings('models')
+                openSettings('api-keys')
               }}
             >
               Thêm API key
@@ -346,14 +362,15 @@ export function InputBar({
               onSelect={setSelectedModel}
             />
 
-            {hasReasoning && (
+            {effortOptions.length > 0 && (
               <SelectDropdown
+                className={css.effortPill}
                 variant="pill"
                 placement="top-end"
-                value={selectedEffort || 'high'}
+                title={effortOptions.find((o) => o.id === effectiveEffort)?.description}
+                value={effectiveEffort}
                 ariaLabel="Chọn mức độ suy luận"
-                title="Reasoning Effort"
-                options={EFFORT_LEVELS.map((lvl) => ({
+                options={effortOptions.map((lvl) => ({
                   value: lvl.id,
                   label: lvl.name,
                   description: lvl.description,
