@@ -28,6 +28,7 @@ import type {
 } from '@/types/project'
 
 import { useAuthStore } from '@/store/useAuthStore'
+import { useNetworkStore } from '@/store/useNetworkStore'
 import { createStreamCompletion } from './streamCompletion'
 
 export interface StreamCallbacks {
@@ -40,7 +41,7 @@ export interface StreamCallbacks {
   onStepUpdate?: (step: ToolStep) => void
   onCitation?: (citation: CitationSource) => void
   onProducedFiles?: (files: ProducedFile[]) => void
-  onDone?: (stats?: MessageStats, citations?: CitationSource[], finalContent?: string, metadata?: { isFallback?: boolean; executionMode?: string }) => void
+  onDone?: (stats?: MessageStats, citations?: CitationSource[], finalContent?: string, metadata?: { isFallback?: boolean; executionMode?: string; isReplay?: boolean }) => void
   onError?: (error: Error) => void
 }
 
@@ -270,6 +271,134 @@ function handleNetworkError(error: any): never {
   throw error
 }
 
+/** Per-attempt fetch deadline: a silently hung connection (Wi-Fi drop with
+    no RST) must surface as a retryable failure instead of hanging forever. */
+const FETCH_ATTEMPT_TIMEOUT_MS = 20_000
+/** SSE idle deadline per read; the server pings every 15s, so a healthy
+    stream always produces bytes well inside this window. */
+const STREAM_IDLE_TIMEOUT_MS = 25_000
+
+function linkedAttemptSignal(signal?: AbortSignal | null): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FETCH_ATTEMPT_TIMEOUT_MS)
+  const forwardAbort = () => controller.abort()
+  if (signal?.aborted) {
+    controller.abort()
+  } else {
+    signal?.addEventListener('abort', forwardAbort, { once: true })
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', forwardAbort)
+    },
+  }
+}
+
+/**
+ * Exponential backoff with equal jitter, mirroring the recovery policy of
+ * DeepSeek Harness (500ms base, x2 growth, 10s cap; DeepTutor's socket
+ * retry uses the same shape at 250ms→8s): delay = cap/2 + random(cap/2),
+ * where cap = min(max, base * 2^(attempt-1)) and attempt starts at 1.
+ */
+export function backoffDelayMs(attempt: number, baseMs = 500, maxMs = 10_000): number {
+  const cap = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1))
+  return cap / 2 + Math.random() * (cap / 2)
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+      return
+    }
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
+/** While offline, the UI cycles a fixed 10s reconnect countdown
+    ("retrying in N seconds…", then attempt N+1) until the network is
+    back; the moment it returns, the cycle stops and the real attempt
+    proceeds immediately instead of waiting out the remaining seconds.
+    No fetch is issued while `navigator.onLine` is false — each cycle
+    boundary is a connectivity re-check, so offline cycles never burn
+    the caller's real retry budget. */
+const OFFLINE_RETRY_CYCLE_MS = 10_000
+
+async function waitForOnline(attempt: number, signal?: AbortSignal | null): Promise<void> {
+  if (typeof navigator === 'undefined' || navigator.onLine) return
+  let cycleAttempt = attempt
+  let deadline = Date.now() + OFFLINE_RETRY_CYCLE_MS
+  useNetworkStore.getState().scheduleRetry(cycleAttempt, deadline, true)
+  while (!signal?.aborted && !navigator.onLine) {
+    await sleepWithAbort(200, signal)
+    if (signal?.aborted || navigator.onLine) break
+    if (Date.now() >= deadline) {
+      cycleAttempt += 1
+      deadline = Date.now() + OFFLINE_RETRY_CYCLE_MS
+      useNetworkStore.getState().scheduleRetry(cycleAttempt, deadline, true)
+    }
+  }
+}
+
+async function waitBackoff(attempt: number, signal?: AbortSignal | null): Promise<void> {
+  const waitingForOnline = typeof navigator !== 'undefined' && !navigator.onLine
+  useNetworkStore.getState().beginRetry({ attempt, waitingForOnline })
+  try {
+    await waitForOnline(attempt, signal)
+    if (!signal?.aborted) {
+      const delayMs = backoffDelayMs(attempt)
+      // Publish the deadline only once the countdown actually starts (i.e.
+      // after any offline suspension), so the UI counts down to the real
+      // next attempt instead of a deadline that expired while waiting.
+      // Keep the displayed attempt monotonic across the offline cycles
+      // (which may have advanced it past the caller's attempt number).
+      const displayAttempt = Math.max(attempt, useNetworkStore.getState().retryAttempt)
+      useNetworkStore.getState().scheduleRetry(displayAttempt, Date.now() + delayMs)
+      await sleepWithAbort(delayMs, signal)
+    }
+  } finally {
+    useNetworkStore.getState().endRetry()
+  }
+}
+
+/**
+ * Retry a fetch that failed before any response arrived (network loss /
+ * backend restart blip) with exponential backoff. Only safe for callers
+ * whose retry is idempotent: GETs, or POSTs carrying an idempotency key
+ * the backend dedupes (chat stream's client_request_id). Mid-stream
+ * failures are never retried here — the response already exists by then.
+ */
+async function fetchWithPreBodyRetry(
+  doFetch: (attemptSignal: AbortSignal) => Promise<Response>,
+  opts: { signal?: AbortSignal | null; maxRetries?: number } = {},
+): Promise<Response> {
+  const maxRetries = opts.maxRetries ?? 3
+  let retries = 0
+  for (;;) {
+    const attempt = linkedAttemptSignal(opts.signal)
+    try {
+      return await doFetch(attempt.signal)
+    } catch (error) {
+      // Only a caller abort is terminal; our own attempt timeout is a
+      // retryable network failure (the next loop iteration re-checks).
+      if (opts.signal?.aborted) throw error
+      if (retries >= maxRetries) return handleNetworkError(error)
+      retries += 1
+      await waitBackoff(retries, opts.signal)
+    } finally {
+      attempt.cleanup()
+    }
+  }
+}
+
 /**
  * Fetch wrapper with automatic Bearer token injection and 401 Auto-Refresh Token Interceptor
  */
@@ -292,30 +421,51 @@ export async function fetchWithAuth(
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  try {
-    let response = await fetch(url, {
-      ...options,
-      headers,
-    })
+  // Network-loss retry: idempotent methods only (GET/HEAD), exponential
+  // backoff suspended while offline (wakes on 'online'). Non-GET calls keep
+  // single-attempt behavior apart from the 401-refresh retry, because the
+  // server may have processed them before the drop.
+  const method = (options.method || 'GET').toUpperCase()
+  const idempotent = method === 'GET' || method === 'HEAD'
+  const MAX_NETWORK_RETRIES = 4
+  let refreshed = false
+  let networkRetries = 0
+
+  for (;;) {
+    let response: Response
+    const attempt = idempotent ? linkedAttemptSignal(options.signal) : null
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers,
+        signal: attempt ? attempt.signal : options.signal,
+      })
+    } catch (error) {
+      // Caller aborts are terminal; our per-attempt timeout is retryable.
+      if (options.signal?.aborted) throw error
+      if (idempotent && networkRetries < MAX_NETWORK_RETRIES) {
+        networkRetries += 1
+        await waitBackoff(networkRetries, options.signal)
+        continue
+      }
+      return handleNetworkError(error)
+    } finally {
+      attempt?.cleanup()
+    }
 
     // Handle 401 Unauthorized: Attempt token refresh & retry once
-    if (response.status === 401 && token) {
+    if (response.status === 401 && token && !refreshed) {
+      refreshed = true
       const newToken = await useAuthStore.getState().refreshAuthToken()
       if (newToken) {
         headers['Authorization'] = `Bearer ${newToken}`
-        response = await fetch(url, {
-          ...options,
-          headers,
-        })
-      } else {
-        useAuthStore.getState().logout()
-        useAuthStore.getState().openLoginModal()
+        continue
       }
+      useAuthStore.getState().logout()
+      useAuthStore.getState().openLoginModal()
     }
 
     return response
-  } catch (error) {
-    return handleNetworkError(error)
   }
 }
 
@@ -979,7 +1129,11 @@ export async function streamChatMessage(
 
     const targetSessionId = sessionId || '00000000-0000-0000-0000-000000000000'
 
-    const response = await fetch(`${API_V1_URL}/chat/stream`, {
+    // Stable idempotency key across the pre-body retry below: if the first
+    // attempt reached the server but its response was lost, the backend
+    // replays the prepared run instead of creating a duplicate turn.
+    const clientRequestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const doStreamFetch = (attemptSignal?: AbortSignal, resumeAfterEventId = 0) => fetch(`${API_V1_URL}/chat/stream`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -988,10 +1142,12 @@ export async function streamChatMessage(
         ...(parentId ? { parent_id: parentId } : {}),
         ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-        client_request_id: `req-${Date.now()}`,
+        client_request_id: clientRequestId,
+        ...(resumeAfterEventId > 0 ? { resume_after_event_id: resumeAfterEventId } : {}),
       }),
-      signal,
-    }).catch(handleNetworkError)
+      signal: attemptSignal ?? signal,
+    })
+    const response = await fetchWithPreBodyRetry(doStreamFetch, { signal, maxRetries: 3 })
 
     if (!response.ok) {
       if (response.status === 401) {
@@ -1010,17 +1166,31 @@ export async function streamChatMessage(
       throw new Error('Response body is null')
     }
 
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
     let buffer = ''
     let currentEventName = ''
     let currentDataStr = ''
+    let currentEventId: number | null = null
     let streamFailed = false
+    // Resume cursor: last SSE event id processed (monotonic per run). A
+    // reconnect replays from the cursor; frames at or below it are dupes.
+    let lastEventId = 0
+    let sawTerminal = false
 
-    const processSseFrame = (eventName: string, dataStr: string) => {
+    const processSseFrame = (eventName: string, dataStr: string, eventId?: number | null) => {
       if (!dataStr) return
       if (dataStr === '[DONE]') {
         return
+      }
+      if (
+        eventId != null
+        && eventId <= lastEventId
+        && eventName !== 'message.done'
+        && eventName !== 'error'
+      ) {
+        return
+      }
+      if (eventId != null) {
+        lastEventId = Math.max(lastEventId, eventId)
       }
 
       try {
@@ -1034,6 +1204,7 @@ export async function streamChatMessage(
         // 1. Error Event
         if (eventName === 'error' || data.event === 'error' || data.code === 'agent_failure' || data.code === 'cancelled') {
           streamFailed = true
+          sawTerminal = true
           if (isChatLimitCode(data.code)) {
             const limitError = new ChatLimitError(
               data.code as ChatLimitCode,
@@ -1177,6 +1348,7 @@ export async function streamChatMessage(
 
         // 9. Completion Event: message.done
         if (eventName === 'message.done' || data.event === 'message.done' || (data.content && data.citations !== undefined)) {
+          sawTerminal = true
           if (typeof data.message_id === 'string') {
             callbacks.onMessageCreated?.(data.message_id)
           }
@@ -1224,6 +1396,7 @@ export async function streamChatMessage(
           completion.messageDone(stats, mappedCitations, data.content, {
             isFallback: Boolean(data.is_fallback),
             executionMode: typeof data.execution_mode === 'string' ? data.execution_mode : undefined,
+            isReplay: data.is_replay === true,
           })
           return
         }
@@ -1240,38 +1413,152 @@ export async function streamChatMessage(
       }
     }
 
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed) {
-          if (currentDataStr) {
-            processSseFrame(currentEventName, currentDataStr)
+    const consumeStream = async (resp: Response): Promise<void> => {
+      const reader = resp.body!.getReader()
+      const decoder = new TextDecoder()
+      buffer = ''
+      currentEventName = ''
+      currentDataStr = ''
+      currentEventId = null
+      // The browser fires 'offline' for Wi-Fi / DevTools toggles, but a
+      // pending read() on a localhost (or silently dropped) socket may
+      // never settle. Cancel the reader on 'offline' so the resume loop
+      // — and its reconnecting banner — starts immediately instead of
+      // waiting for the idle deadline below.
+      const cancelOnOffline = () => {
+        void reader.cancel().catch(() => { /* already closed */ })
+      }
+      window.addEventListener('offline', cancelOnOffline)
+      try {
+        // A silently hung connection (Wi-Fi drop without RST) never rejects
+        // read(); race it against the idle deadline so the resume loop can
+        // reconnect instead of hanging forever. Server pings (15s) reset it.
+        const readWithIdleTimeout = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+          let timer: ReturnType<typeof setTimeout> | undefined
+          try {
+            return await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(
+                  () => reject(new TypeError('Failed to fetch')),
+                  STREAM_IDLE_TIMEOUT_MS,
+                )
+              }),
+            ])
+          } catch (error) {
+            try { await reader.cancel() } catch { /* already closed */ }
+            throw error
+          } finally {
+            if (timer) clearTimeout(timer)
           }
-          currentEventName = ''
-          currentDataStr = ''
-          continue
+        }
+        while (true) {
+          const { done, value } = await readWithIdleTimeout()
+          if (done) break
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() || ''
+
+          for (const line of lines) {
+            const trimmed = line.trim()
+            if (!trimmed) {
+              if (currentDataStr) {
+                processSseFrame(currentEventName, currentDataStr, currentEventId)
+              }
+              currentEventName = ''
+              currentDataStr = ''
+              currentEventId = null
+              continue
+            }
+
+            if (trimmed.startsWith(':')) continue
+
+            if (trimmed.startsWith('event:')) {
+              currentEventName = trimmed.slice(6).trim()
+            } else if (trimmed.startsWith('id:')) {
+              const parsedId = Number(trimmed.slice(3).trim())
+              currentEventId = Number.isFinite(parsedId) ? parsedId : null
+            } else if (trimmed.startsWith('data:')) {
+              const d = trimmed.slice(5).trim()
+              currentDataStr = currentDataStr ? `${currentDataStr}\n${d}` : d
+            }
+          }
         }
 
-        if (trimmed.startsWith(':')) continue
-
-        if (trimmed.startsWith('event:')) {
-          currentEventName = trimmed.slice(6).trim()
-        } else if (trimmed.startsWith('data:')) {
-          const d = trimmed.slice(5).trim()
-          currentDataStr = currentDataStr ? `${currentDataStr}\n${d}` : d
+        if (currentDataStr) {
+          processSseFrame(currentEventName, currentDataStr, currentEventId)
         }
+      } finally {
+        window.removeEventListener('offline', cancelOnOffline)
       }
     }
 
-    if (currentDataStr) {
-      processSseFrame(currentEventName, currentDataStr)
+    // Mid-stream drop recovery: reconnect with the same client_request_id
+    // and resume cursor; the backend replays missed events (same SSE ids)
+    // then continues live. Terminal events (done/error) end the loop.
+    // A failed re-fetch must never re-consume the previous (already
+    // drained) response, so the loop owns currentResponse explicitly.
+    // 409 "already running" means the run is still settling server-side (or
+    // finishing on a path without a live attachment): back off and reattach
+    // instead of dropping the answer, until the attempt budget runs out.
+    // 409 "already used" means the run already terminated (e.g. failed)
+    // before the reconnect: retrying cannot resurrect it, so surface the
+    // backend detail immediately instead of burning the attempt budget.
+    const MAX_RESUME_ATTEMPTS = 6
+    let currentResponse: Response | null = response
+    let resumeAttempts = 0
+    let resumeFailureDetail: string | null = null
+    while (!sawTerminal && !signal?.aborted) {
+      if (currentResponse) {
+        try {
+          await consumeStream(currentResponse)
+        } catch (readError) {
+          if (signal?.aborted) throw readError
+          // fall through to resume attempts below
+        }
+        currentResponse = null
+      }
+      if (sawTerminal || signal?.aborted) break
+      if (resumeAttempts >= MAX_RESUME_ATTEMPTS) break
+      resumeAttempts += 1
+      await waitBackoff(resumeAttempts, signal)
+      if (signal?.aborted) break
+      try {
+        currentResponse = await fetchWithPreBodyRetry(
+          (attemptSignal) => doStreamFetch(attemptSignal, lastEventId),
+          { signal, maxRetries: 2 },
+        )
+      } catch {
+        currentResponse = null
+        continue
+      }
+      if (!currentResponse.ok) {
+        const status = currentResponse.status
+        const detail = extractApiErrorMessage(
+          await currentResponse.json().catch(() => ({})),
+          '',
+        )
+        currentResponse = null
+        if (status === 401) {
+          useAuthStore.getState().openLoginModal()
+          break
+        }
+        if (status === 409 && detail.includes('already running')) continue
+        resumeFailureDetail = detail || null
+        break
+      }
+      if (!currentResponse.body) break
+    }
+
+    if (!sawTerminal && !signal?.aborted && !streamFailed) {
+      callbacks.onError?.(new Error(
+        resumeFailureDetail
+          ? `Phiên xử lý đã kết thúc trên máy chủ trước khi kết nối lại được (${resumeFailureDetail}). Vui lòng gửi lại tin nhắn.`
+          : 'Mất kết nối giữa chừng và không thể tiếp tục luồng chat. Vui lòng thử lại.',
+      ))
+      completion.finish('error')
+      return
     }
 
     completion.finish(signal?.aborted ? 'abort' : streamFailed ? 'error' : 'eof')

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
 import clsx from 'clsx'
 import { IconChevronDownOutline14, Tooltip } from '@/components/ui'
+import { useNetworkStore } from '@/store/useNetworkStore'
 import type { ChatMessage } from '@/types/chat'
 import { MessageItem } from './MessageItem'
 import css from './ChatView.module.css'
@@ -26,6 +27,41 @@ export function ChatView({
   const columnRef = useRef<HTMLDivElement | null>(null)
   const userScrolledUpRef = useRef(false)
   const [showToBottom, setShowToBottom] = useState(false)
+  // Retry state surfaced inside the active turn (no global banner): while
+  // offline we cycle a 10s reconnect countdown (attempt 1, 2, …) until
+  // the network is back; the moment it returns the countdown stops and
+  // the real attempt proceeds. The elapsed-wait label is only a brief
+  // fallback before the first cycle is scheduled.
+  const offline = useNetworkStore((state) => state.offline)
+  const retryCount = useNetworkStore((state) => state.retryCount)
+  const retryAttempt = useNetworkStore((state) => state.retryAttempt)
+  const retryNextAt = useNetworkStore((state) => state.retryNextAt)
+  const retryWaitingForOnline = useNetworkStore((state) => state.retryWaitingForOnline)
+  const retryStartedAt = useNetworkStore((state) => state.retryStartedAt)
+  const reconnecting = offline || retryCount > 0
+  const [retryNow, setRetryNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!reconnecting && !retryNextAt) return
+    setRetryNow(Date.now())
+    const timer = setInterval(() => setRetryNow(Date.now()), 200)
+    return () => clearInterval(timer)
+  }, [reconnecting, retryNextAt])
+  const retrySeconds = retryNextAt
+    ? Math.max(1, Math.ceil((retryNextAt - retryNow) / 1000))
+    : null
+  const elapsedSeconds = retryStartedAt
+    ? Math.max(0, Math.floor((retryNow - retryStartedAt) / 1000))
+    : null
+  const elapsedLabel = elapsedSeconds !== null
+    ? `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`
+    : null
+  const retryStatusText = retrySeconds !== null
+    ? `Đang thử kết nối lại${retryAttempt > 0 ? ` lần ${retryAttempt}` : ''} sau ${retrySeconds} giây…`
+    : retryWaitingForOnline || offline
+      ? elapsedLabel
+        ? `Đang chờ kết nối mạng · ${elapsedLabel}`
+        : 'Đang chờ kết nối mạng…'
+      : 'Đang kết nối lại…'
   const lastMsgCountRef = useRef(0)
 
   // Scroll to absolute bottom function
@@ -262,7 +298,7 @@ export function ChatView({
 
           {isStreaming && (
             <div className={css.turnStatus}>
-            
+              {reconnecting ? retryStatusText : null}
             </div>
           )}
         </div>

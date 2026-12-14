@@ -614,7 +614,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         stats?: MessageStats,
         citations?: CitationSource[],
         finalContent?: string,
-        metadata?: { isFallback?: boolean; executionMode?: string }
+        metadata?: { isFallback?: boolean; executionMode?: string; isReplay?: boolean }
       ) => {
         const elapsedSec = (performance.now() - startTime) / 1000
         set((state) => {
@@ -637,7 +637,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 m.id === assistantMsgId
                   ? {
                     ...m,
-                    content: m.content || finalContent || '',
+                    // Replay after a lost stream carries the full answer; it
+                    // wins over the partial content streamed before the drop.
+                    content: metadata?.isReplay ? (finalContent || m.content || '') : (m.content || finalContent || ''),
                     reasoning: undefined,
                     isThinking: false,
                     citations: citations && citations.length > 0 ? citations : m.citations,
