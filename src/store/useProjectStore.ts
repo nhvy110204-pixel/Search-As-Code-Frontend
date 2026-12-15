@@ -213,6 +213,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
     const progPercent = isDone ? 100 : normalizeProgress(actual_progress)
     const stage = stage_label || getStageLabelFromStatus(status, null, stage_label)
+    const prevQueueItem = (get().uploadQueue[project_id] || []).find(
+      (q) => (q.taskId && q.taskId === task_id) || (q.documentId && q.documentId === document_id)
+    )
+    const justCompleted = isDone && !!prevQueueItem && prevQueueItem.status !== 'completed'
 
     set((state) => ({
       uploadQueue: {
@@ -263,6 +267,23 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (isDone || isFail) {
       get().fetchDocuments(project_id)
       get().fetchProjectStats(project_id)
+      if (isDone) {
+        if (justCompleted) {
+          // Optimistic bump so "Bắt đầu trò chuyện" works immediately;
+          // fetchProjects below replaces it with the server count.
+          set((state) => ({
+            projects: state.projects.map((p) =>
+              p.id === project_id ? { ...p, document_count: (p.document_count || 0) + 1 } : p
+            ),
+          }))
+        }
+        // Refresh the project list so document_count catches up with the
+        // finished ingestion. Without this the chat gate (InputBar /
+        // sendMessage backstop) kept seeing document_count === 0 after an
+        // upload and blocked sending with a stale "0 file" notice until a
+        // manual reload — the polling path already refreshed like this.
+        get().fetchProjects()
+      }
     }
   },
 
