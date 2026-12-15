@@ -424,20 +424,28 @@ export const useChatStore = create<ChatStore>((set, get) => {
       // Typed command prefixes at the start of the message (Slices F+G):
       // `/cite` is a one-shot verified-citation turn; `/explain`,
       // `/compare`, `/find` and `/table` are one-shot structured commands
-      // sent as `command`. The matched prefix is stripped from both the
-      // displayed user message and what is sent upstream. Prefixes of
-      // unavailable commands (goal/plan/browser/debug/terminal) are NOT
-      // in this lookup, so they stay verbatim and send no `command`.
+      // sent as `commands` (up to 3 consecutive prefixes are recognised
+      // and merged server-side in registry order). Matched prefixes are
+      // stripped from both the displayed user message and what is sent
+      // upstream. Prefixes of unavailable commands
+      // (goal/plan/browser/debug/terminal) are NOT in this lookup, so
+      // they stay verbatim and send no `commands`.
       // (`/cite` picked from the slash popup instead flips
       // citationVerified via setCitationVerified and never reaches here.)
-      const commandPrefixMatch = content.match(/^\s*\/(cite|explain|compare|find|table)(?:\s+|$)/i)
-      const prefixId = commandPrefixMatch ? commandPrefixMatch[1].toLowerCase() : null
-      const oneShotCite = prefixId === 'cite'
-      const turnCommand: ChatCommandId | null =
-        prefixId === 'explain' || prefixId === 'compare' || prefixId === 'find' || prefixId === 'table'
-          ? prefixId
-          : null
-      const effectiveContent = commandPrefixMatch ? content.slice(commandPrefixMatch[0].length) : content
+      let effectiveContent = content
+      let oneShotCite = false
+      const turnCommands: ChatCommandId[] = []
+      for (let i = 0; i < 3; i++) {
+        const m = effectiveContent.match(/^\s*\/(cite|explain|compare|find|table)(?:\s+|$)/i)
+        if (!m) break
+        const id = m[1].toLowerCase()
+        if (id === 'cite') {
+          oneShotCite = true
+        } else if (!turnCommands.includes(id as ChatCommandId)) {
+          turnCommands.push(id as ChatCommandId)
+        }
+        effectiveContent = effectiveContent.slice(m[0].length)
+      }
 
       if (!effectiveContent.trim() && (!attachments || attachments.length === 0)) return
       if (get().isStreaming) return
@@ -904,7 +912,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         activeSession.llmKeyId ?? null,
         reasoningEffortToSend,
         citationMode,
-        turnCommand
+        turnCommands[0] ?? null,
+        turnCommands.length > 0 ? turnCommands : null
       )
     },
   }

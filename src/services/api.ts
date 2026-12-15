@@ -1128,6 +1128,7 @@ export async function streamChatMessage(
   reasoningEffort?: string | null,
   citationMode?: CitationMode | null,
   command?: ChatCommandId | null,
+  commands?: ChatCommandId[] | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -1180,7 +1181,7 @@ export async function streamChatMessage(
         ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         ...(citationMode ? { citation_mode: citationMode } : {}),
-        ...(command ? { command } : {}),
+        ...(commands?.length ? { commands } : command ? { command } : {}),
         client_request_id: clientRequestId,
         ...(resumeAfterEventId > 0 ? { resume_after_event_id: resumeAfterEventId } : {}),
       }),
