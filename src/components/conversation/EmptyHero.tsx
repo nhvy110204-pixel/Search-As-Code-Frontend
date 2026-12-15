@@ -67,8 +67,10 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
     },
     ...presets.map((preset) => {
       // Slice G: Plan mode has no handler yet — keep the hero preset row
-      // visible but locked, mirroring the composer mode dropdown.
-      const isBetaPreset = preset.id === 'plan'
+      // visible but locked, mirroring the composer mode dropdown. The
+      // pair/cordis presets are inherited harness decorations with no
+      // backend behaviour in this product, so they are locked the same way.
+      const isBetaPreset = preset.id === 'plan' || preset.id === 'pair' || preset.id === 'cordis'
       const labelContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontWeight: 500 }}>{preset.name}</span>
@@ -109,8 +111,8 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
   ]
 
   const handleSelectPreset = (id: string) => {
-    // Beta preset row is disabled in the menu; guard here too.
-    if (id === 'plan') return
+    // Beta preset rows are disabled in the menu; guard here too.
+    if (id === 'plan' || id === 'pair' || id === 'cordis') return
     setPresetMenuOpen(false)
     if (id === 'manage-presets') {
       openSettings('presets')
