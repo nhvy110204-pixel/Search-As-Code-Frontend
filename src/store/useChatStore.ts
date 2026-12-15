@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode, type CitationMode } from '@/services/api'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode, type CitationMode, type ChatCommandId } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 import { useLlmKeysStore } from './useLlmKeysStore'
@@ -421,15 +421,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
 
     sendMessage: async (content: string, attachments?: AttachmentFile[]) => {
-      // One-shot `/cite` typed at the start of the message (Slice F):
-      // verifies citations for this turn only, without changing the
-      // session-level citationVerified default. The prefix is stripped
-      // from both the displayed user message and what is sent upstream.
+      // Typed command prefixes at the start of the message (Slices F+G):
+      // `/cite` is a one-shot verified-citation turn; `/explain`,
+      // `/compare`, `/find` and `/table` are one-shot structured commands
+      // sent as `command`. The matched prefix is stripped from both the
+      // displayed user message and what is sent upstream. Prefixes of
+      // unavailable commands (goal/plan/browser/debug/terminal) are NOT
+      // in this lookup, so they stay verbatim and send no `command`.
       // (`/cite` picked from the slash popup instead flips
       // citationVerified via setCitationVerified and never reaches here.)
-      const citePrefixMatch = content.match(/^\s*\/cite(?:\s+|$)/i)
-      const oneShotCite = citePrefixMatch !== null
-      const effectiveContent = oneShotCite ? content.slice(citePrefixMatch[0].length) : content
+      const commandPrefixMatch = content.match(/^\s*\/(cite|explain|compare|find|table)(?:\s+|$)/i)
+      const prefixId = commandPrefixMatch ? commandPrefixMatch[1].toLowerCase() : null
+      const oneShotCite = prefixId === 'cite'
+      const turnCommand: ChatCommandId | null =
+        prefixId === 'explain' || prefixId === 'compare' || prefixId === 'find' || prefixId === 'table'
+          ? prefixId
+          : null
+      const effectiveContent = commandPrefixMatch ? content.slice(commandPrefixMatch[0].length) : content
 
       if (!effectiveContent.trim() && (!attachments || attachments.length === 0)) return
       if (get().isStreaming) return
@@ -895,7 +903,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         parentMessageId,
         activeSession.llmKeyId ?? null,
         reasoningEffortToSend,
-        citationMode
+        citationMode,
+        turnCommand
       )
     },
   }

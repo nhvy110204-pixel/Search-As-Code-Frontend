@@ -65,9 +65,11 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
       id: 'header-presets',
       text: 'AGENT PRESETS',
     },
-    ...presets.map((preset) => ({
-      id: preset.id,
-      label: (
+    ...presets.map((preset) => {
+      // Slice G: Plan mode has no handler yet — keep the hero preset row
+      // visible but locked, mirroring the composer mode dropdown.
+      const isBetaPreset = preset.id === 'plan'
+      const labelContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span style={{ fontWeight: 500 }}>{preset.name}</span>
           <span
@@ -83,9 +85,18 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
             {preset.description}
           </span>
         </div>
-      ),
-      icon: getPresetIcon(preset.icon, 15),
-    })),
+      )
+      return {
+        id: preset.id,
+        disabled: isBetaPreset,
+        label: isBetaPreset ? (
+          <Tooltip label="Beta — chưa có mode này" delayMs={300}>
+            {labelContent}
+          </Tooltip>
+        ) : labelContent,
+        icon: getPresetIcon(preset.icon, 15),
+      }
+    }),
     {
       type: 'separator',
       id: 'sep-settings',
@@ -98,6 +109,8 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
   ]
 
   const handleSelectPreset = (id: string) => {
+    // Beta preset row is disabled in the menu; guard here too.
+    if (id === 'plan') return
     setPresetMenuOpen(false)
     if (id === 'manage-presets') {
       openSettings('presets')

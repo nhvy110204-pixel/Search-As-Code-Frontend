@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type KeyboardEvent, type ChangeEvent } from 'react'
+import { useState, useRef, useEffect, type KeyboardEvent, type ChangeEvent, type ReactNode } from 'react'
 import type { AttachmentFile } from '@/types/chat'
 import { AttachmentRail } from '@/components/attachment/AttachmentRail'
 import { DropOverlay } from '@/components/attachment/DropOverlay'
@@ -9,7 +9,9 @@ import {
   IconSendOutline16, IconStopFill16, IconPlusOutline16, IconSparkle16,
   IconListPenOutline16, IconSearchOutline16, IconInspectOutline12,
   IconBrowseOutline16, IconCodeOutline16, IconCloseOutline16,
+  IconBranchOutline16, IconChecklistOutline14,
 } from '@/components/ui'
+import { fetchChatCommands, type ChatCommand, type ChatCommandsResponse } from '@/services/api'
 import { useChatStore } from '@/store/useChatStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useLlmKeysStore } from '@/store/useLlmKeysStore'
@@ -19,15 +21,73 @@ import { useProjectStore } from '@/store/useProjectStore'
 import { useViewStore } from '@/store/useViewStore'
 import css from './InputBar.module.css'
 
-const SLASH_COMMANDS: CommandItem[] = [
-  { id: 'goal', label: '/goal', detail: 'Chạy tác vụ tự động dài hạn tới khi hoàn thành mục tiêu', icon: <IconSparkle16 size={14} /> },
-  { id: 'plan', label: '/plan', detail: 'Lập kế hoạch hành động chi tiết trước khi thực hiện', icon: <IconListPenOutline16 size={14} /> },
-  { id: 'browser', label: '/browser', detail: 'Duyệt web và trích xuất dữ liệu trang web', icon: <IconSearchOutline16 size={14} /> },
-  { id: 'debug', label: '/debug', detail: 'Chẩn đoán lỗi và gỡ lỗi mã nguồn', icon: <IconInspectOutline12 size={14} /> },
-  { id: 'explain', label: '/explain', detail: 'Giải thích chi tiết kiến trúc hoặc chức năng', icon: <IconBrowseOutline16 size={14} /> },
-  { id: 'terminal', label: '/terminal', detail: 'Đề xuất lệnh bash / powershell an toàn', icon: <IconCodeOutline16 size={14} /> },
-  { id: 'cite', label: '/cite', detail: 'Bật trích dẫn + kiểm chứng từng câu (cho tới khi tắt; gõ /cite đầu tin nhắn để bật riêng lượt đó)', icon: <IconInspectOutline12 size={14} /> },
+// Slice G: client icons keyed by command id (backend registry carries no
+// icons). Unknown ids fall back to the sparkle icon used by /goal.
+const COMMAND_ICONS: Record<string, ReactNode> = {
+  goal: <IconSparkle16 size={14} />,
+  plan: <IconListPenOutline16 size={14} />,
+  browser: <IconSearchOutline16 size={14} />,
+  debug: <IconInspectOutline12 size={14} />,
+  explain: <IconBrowseOutline16 size={14} />,
+  compare: <IconBranchOutline16 size={14} />,
+  find: <IconSearchOutline16 size={14} />,
+  table: <IconChecklistOutline14 size={14} />,
+  terminal: <IconCodeOutline16 size={14} />,
+  cite: <IconInspectOutline12 size={14} />,
+}
+const DEFAULT_COMMAND_ICON: ReactNode = COMMAND_ICONS.goal
+
+const BETA_COMMAND_HINT = 'Beta — chưa có lệnh này'
+
+// Static fallback used before/unless GET /chat/commands succeeds. Available:
+// cite/explain/compare/find/table. Beta rows stay visible but locked.
+const FALLBACK_SLASH_COMMANDS: CommandItem[] = [
+  { id: 'goal', label: '/goal', detail: 'Chạy tác vụ tự động dài hạn tới khi hoàn thành mục tiêu', icon: COMMAND_ICONS.goal, available: false, disabledHint: BETA_COMMAND_HINT },
+  { id: 'plan', label: '/plan', detail: 'Lập kế hoạch hành động chi tiết trước khi thực hiện', icon: COMMAND_ICONS.plan, available: false, disabledHint: BETA_COMMAND_HINT },
+  { id: 'browser', label: '/browser', detail: 'Duyệt web và trích xuất dữ liệu trang web', icon: COMMAND_ICONS.browser, available: false, disabledHint: BETA_COMMAND_HINT },
+  { id: 'debug', label: '/debug', detail: 'Chẩn đoán lỗi và gỡ lỗi mã nguồn', icon: COMMAND_ICONS.debug, available: false, disabledHint: BETA_COMMAND_HINT },
+  { id: 'explain', label: '/explain', detail: 'Giải thích chi tiết kiến trúc hoặc chức năng', icon: COMMAND_ICONS.explain },
+  { id: 'compare', label: '/compare', detail: 'Đối chiếu hai hoặc nhiều đối tượng theo cùng tiêu chí', icon: COMMAND_ICONS.compare },
+  { id: 'find', label: '/find', detail: 'Tìm thông tin trong tài liệu dự án', icon: COMMAND_ICONS.find },
+  { id: 'table', label: '/table', detail: 'Trình bày kết quả dạng bảng', icon: COMMAND_ICONS.table },
+  { id: 'terminal', label: '/terminal', detail: 'Đề xuất lệnh bash / powershell an toàn', icon: COMMAND_ICONS.terminal, available: false, disabledHint: BETA_COMMAND_HINT },
+  { id: 'cite', label: '/cite', detail: 'Bật trích dẫn + kiểm chứng từng câu (cho tới khi tắt; gõ /cite đầu tin nhắn để bật riêng lượt đó)', icon: COMMAND_ICONS.cite },
 ]
+
+const FALLBACK_BY_ID = new Map(FALLBACK_SLASH_COMMANDS.map((c) => [c.id, c]))
+
+/**
+ * Backend registry is the source of truth: available commands first, then
+ * unavailable ones. Client icons/details fill the gaps, and any known id
+ * the payload omits (notably /cite, whose toggle lives here) is appended
+ * from the static list so no known row silently disappears.
+ */
+function mergeBackendCommands(data: ChatCommandsResponse): CommandItem[] {
+  const seen = new Set<string>()
+  const merged: CommandItem[] = []
+  const push = (c: ChatCommand, available: boolean) => {
+    if (!c?.id || seen.has(c.id)) return
+    seen.add(c.id)
+    const fallback = FALLBACK_BY_ID.get(c.id)
+    const rawLabel = c.label?.trim()
+    merged.push({
+      id: c.id,
+      // Selecting a command inserts `${label} ` into the composer, so the
+      // label must carry the slash prefix the store strips on send.
+      label: rawLabel?.startsWith('/') ? rawLabel : `/${c.id}`,
+      detail: c.detail ?? fallback?.detail,
+      icon: COMMAND_ICONS[c.id] ?? DEFAULT_COMMAND_ICON,
+      available,
+      ...(available ? {} : { disabledHint: fallback?.disabledHint }),
+    })
+  }
+  for (const c of data.commands ?? []) push(c, c.available !== false)
+  for (const c of data.unavailable ?? []) push(c, false)
+  for (const c of FALLBACK_SLASH_COMMANDS) {
+    if (!seen.has(c.id)) merged.push(c)
+  }
+  return merged
+}
 
 export interface InputBarProps {
   hero?: boolean
@@ -95,6 +155,25 @@ export function InputBar({
     if (keys.length === 0) void fetchKeys()
   }, [isAuthenticated, keys.length, fetchKeys])
 
+  // Slice G: fetch the backend command registry once on mount; on any
+  // failure the static fallback list above stays in place.
+  const [slashCommands, setSlashCommands] = useState<CommandItem[]>(FALLBACK_SLASH_COMMANDS)
+  useEffect(() => {
+    let cancelled = false
+    fetchChatCommands()
+      .then((data) => {
+        if (cancelled) return
+        const merged = mergeBackendCommands(data)
+        if (merged.length > 0) setSlashCommands(merged)
+      })
+      .catch(() => {
+        // Keep FALLBACK_SLASH_COMMANDS.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
   const isChatBlocked = chatBlockReason !== null && attachments.length === 0
@@ -141,6 +220,9 @@ export function InputBar({
 
   const handleSelectCommand = (cmd: CommandItem) => {
     if (!requireAuth()) return
+    // Beta rows are locked in the popup already; guard here as well so a
+    // locked command can never insert its prefix into the composer.
+    if (cmd.available === false) return
     if (cmd.id === 'cite') {
       // Unlike the decorative commands, /cite is a session toggle: turn
       // citation verification on and clear the input (no `/cite ` text
@@ -263,7 +345,7 @@ export function InputBar({
           <PopupSelectView
             open={showCommands}
             query={commandQuery}
-            commands={SLASH_COMMANDS}
+            commands={slashCommands}
             onSelect={handleSelectCommand}
             onClose={() => setShowCommands(false)}
           />
@@ -352,9 +434,20 @@ export function InputBar({
                       value: 'plan',
                       label: 'Plan Mode',
                       description: 'Auto create and review action plan before execution',
+                      disabled: true,
+                      tooltip: 'Beta — chưa có mode này',
+                    },
+                    {
+                      value: 'research',
+                      label: 'Deep Research',
+                      description: 'Deep multi-step research across project documents',
+                      disabled: true,
+                      tooltip: 'Beta — chưa có mode này',
                     },
                   ]}
                   onChange={(val) => {
+                    // plan/research are beta-locked above; never toggle here.
+                    if (val === 'plan' || val === 'research') return
                     if ((val === 'plan') !== isPlanMode) togglePlanMode()
                   }}
                 />

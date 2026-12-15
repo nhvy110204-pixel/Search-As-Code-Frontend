@@ -1087,6 +1087,34 @@ export const chatMessageApi = {
 export type CitationMode = 'off' | 'verified'
 
 /**
+ * Structured per-turn commands (Slice G) sent as `command` on the chat
+ * stream request. `/cite` is deliberately absent: it keeps travelling
+ * through `citation_mode` (Slice F).
+ */
+export type ChatCommandId = 'explain' | 'compare' | 'find' | 'table'
+
+export interface ChatCommand {
+  id: string
+  label: string
+  detail?: string
+  available: boolean
+}
+
+export interface ChatCommandsResponse {
+  commands: ChatCommand[]
+  unavailable: ChatCommand[]
+}
+
+/** Backend command registry (Slice G): available + not-yet-built commands. */
+export async function fetchChatCommands(): Promise<ChatCommandsResponse> {
+  const response = await fetchWithAuth('/chat/commands')
+  if (!response.ok) {
+    throw new Error(`Không thể tải danh sách lệnh (${response.status})`)
+  }
+  return response.json()
+}
+
+/**
  * Send chat message and handle streaming updates with Bearer Token
  */
 export async function streamChatMessage(
@@ -1099,6 +1127,7 @@ export async function streamChatMessage(
   llmKeyId?: string | null,
   reasoningEffort?: string | null,
   citationMode?: CitationMode | null,
+  command?: ChatCommandId | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -1151,6 +1180,7 @@ export async function streamChatMessage(
         ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         ...(citationMode ? { citation_mode: citationMode } : {}),
+        ...(command ? { command } : {}),
         client_request_id: clientRequestId,
         ...(resumeAfterEventId > 0 ? { resume_after_event_id: resumeAfterEventId } : {}),
       }),

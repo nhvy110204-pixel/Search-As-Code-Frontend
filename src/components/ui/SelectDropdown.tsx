@@ -10,6 +10,8 @@ export interface SelectOption {
   description?: string
   icon?: ReactNode
   disabled?: boolean
+  /** Tooltip shown for a disabled option (e.g. beta mode not built yet). */
+  tooltip?: string
 }
 
 export interface SelectDropdownProps {
@@ -70,6 +72,9 @@ export function SelectDropdown({
   }
 
   const handleSelect = (val: string) => {
+    // Disabled options never fire onChange (the button is disabled); this
+    // guard keeps that invariant even if a caller wires clicks elsewhere.
+    if (options.find((o) => o.value === val)?.disabled) return
     onChange(val)
     setOpen(false)
   }
@@ -119,9 +124,8 @@ export function SelectDropdown({
         >
           {options.map((opt) => {
             const isSelected = opt.value === value
-            return (
+            const button = (
               <button
-                key={opt.value}
                 type="button"
                 role="option"
                 aria-selected={isSelected}
@@ -142,6 +146,17 @@ export function SelectDropdown({
 
               </button>
             )
+            // A disabled <button> swallows hover events in some browsers, so
+            // the tooltip anchors on a block wrapper around the button; the
+            // button's own disabled attribute still blocks selection.
+            if (opt.disabled && opt.tooltip) {
+              return (
+                <Tooltip key={opt.value} label={opt.tooltip} delayMs={300}>
+                  <span style={{ display: 'block', width: '100%' }}>{button}</span>
+                </Tooltip>
+              )
+            }
+            return <span key={opt.value} style={{ display: 'block', width: '100%' }}>{button}</span>
           })}
         </div>
       )}
