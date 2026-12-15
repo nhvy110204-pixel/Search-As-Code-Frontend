@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type KeyboardEvent, type ChangeEvent, type ReactNode } from 'react'
+import { useState, useRef, useEffect, useMemo, type KeyboardEvent, type ChangeEvent, type ReactNode } from 'react'
 import type { AttachmentFile } from '@/types/chat'
 import { AttachmentRail } from '@/components/attachment/AttachmentRail'
 import { DropOverlay } from '@/components/attachment/DropOverlay'
@@ -38,6 +38,7 @@ const COMMAND_ICONS: Record<string, ReactNode> = {
 const DEFAULT_COMMAND_ICON: ReactNode = COMMAND_ICONS.goal
 
 const BETA_COMMAND_HINT = 'Beta — chưa có lệnh này'
+const DISABLED_IN_SETTINGS_HINT = 'Đã tắt trong Cài đặt'
 
 // Static fallback used before/unless GET /chat/commands succeeds. Available:
 // cite/explain/compare/find/table. Beta rows stay visible but locked.
@@ -102,7 +103,7 @@ export function InputBar({
   onSendMessage,
   onStopStreaming,
 }: InputBarProps) {
-  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice } = useChatStore()
+  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice, disabledCommandIds, loadUserPreferences } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
   const catalogProviders = useLlmCatalogStore((state) => state.providers)
@@ -173,6 +174,35 @@ export function InputBar({
       cancelled = true
     }
   }, [])
+
+  // Slice H: load user preferences once authenticated. The store applies
+  // `citation_mode_default` to the session toggle exactly once (and never
+  // over a /cite flip the user already made) and publishes
+  // `disabledCommandIds` for the popup below; failures leave the static
+  // fallback list and the current toggle untouched.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let cancelled = false
+    loadUserPreferences().catch(() => {
+      if (cancelled) return
+      // Keep FALLBACK_SLASH_COMMANDS and the current citation toggle.
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthenticated, loadUserPreferences])
+
+  // Commands the user disabled in Settings show as unavailable with their
+  // own hint; registry-unavailable commands keep their beta hint.
+  const displayedSlashCommands = useMemo(() => {
+    if (disabledCommandIds.length === 0) return slashCommands
+    const disabledSet = new Set(disabledCommandIds)
+    return slashCommands.map((c) =>
+      disabledSet.has(c.id)
+        ? { ...c, available: false, disabledHint: DISABLED_IN_SETTINGS_HINT }
+        : c,
+    )
+  }, [slashCommands, disabledCommandIds])
 
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
@@ -345,7 +375,7 @@ export function InputBar({
           <PopupSelectView
             open={showCommands}
             query={commandQuery}
-            commands={slashCommands}
+            commands={displayedSlashCommands}
             onSelect={handleSelectCommand}
             onClose={() => setShowCommands(false)}
           />

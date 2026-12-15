@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode, type CitationMode, type ChatCommandId } from '@/services/api'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, fetchUserPreferences, updateUserPreferences as updateUserPreferencesApi, type ChatLimitCode, type CitationMode, type ChatCommandId, type UserPreferences, type UserPreferencesUpdate } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 import { useLlmKeysStore } from './useLlmKeysStore'
@@ -39,6 +39,17 @@ interface ChatStore {
   citationVerified: boolean
   abortController: AbortController | null
   limitNotice: ChatLimitNotice | null
+  // Slice H: backend user preferences (tools/commands/modes + citation
+  // default), shared by the settings tabs and the composer slash popup.
+  userPreferences: UserPreferences | null
+  /** Ids of registry-available commands the user disabled in settings. */
+  disabledCommandIds: string[]
+  /** True once a preferences load has had its one chance to seed the
+      session citation toggle (Slice H, apply-once rule). */
+  citationPreferenceApplied: boolean
+  /** True once the user flips /cite themselves in this session; a later
+      preferences load must never overwrite that choice. */
+  citationVerifiedTouched: boolean
 
   // Actions
   fetchSessionsForProject: (projectId: string) => Promise<void>
@@ -57,6 +68,8 @@ interface ChatStore {
   dismissLimitNotice: () => void
   togglePlanMode: () => void
   setCitationVerified: (v: boolean) => void
+  loadUserPreferences: () => Promise<UserPreferences>
+  updateUserPreferences: (patch: UserPreferencesUpdate) => Promise<UserPreferences>
   getActiveSession: () => ChatSession | undefined
 
   // Workspace Actions
@@ -107,6 +120,15 @@ function saveSessions(sessions: ChatSession[]) {
   } catch { }
 }
 
+/** Only registry-available commands can be "disabled by the user": an
+    unavailable (beta) command is locked by readiness, not by preference,
+    and must keep its beta hint in the slash popup. */
+function disabledCommandIdsFrom(prefs: UserPreferences): string[] {
+  return (prefs.commands ?? [])
+    .filter((c) => c.available && !c.enabled)
+    .map((c) => c.id)
+}
+
 export const useChatStore = create<ChatStore>((set, get) => {
   const initialSessions = loadSavedSessions()
 
@@ -123,6 +145,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     citationVerified: false,
     abortController: null,
     limitNotice: null,
+    userPreferences: null,
+    disabledCommandIds: [],
+    citationPreferenceApplied: false,
+    citationVerifiedTouched: false,
 
     getActiveSession: () => {
       const { sessions, activeSessionId } = get()
@@ -382,7 +408,43 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
 
     setCitationVerified: (v: boolean) => {
-      set({ citationVerified: v })
+      // A user flip in this session wins over any later preferences load.
+      set({ citationVerified: v, citationVerifiedTouched: true })
+    },
+
+    loadUserPreferences: async () => {
+      const prefs = await fetchUserPreferences()
+      set((state) => {
+        // Slice H: seed the session citation toggle from the stored
+        // default exactly once, and never over a choice the user already
+        // made in this session. Later loads (e.g. reopening Settings)
+        // refresh the catalog but leave `citationVerified` alone.
+        const shouldApplyCitationDefault =
+          !state.citationPreferenceApplied &&
+          !state.citationVerifiedTouched &&
+          prefs.citation_mode_default != null
+        return {
+          userPreferences: prefs,
+          disabledCommandIds: disabledCommandIdsFrom(prefs),
+          citationPreferenceApplied: true,
+          ...(shouldApplyCitationDefault
+            ? { citationVerified: prefs.citation_mode_default === 'verified' }
+            : {}),
+        }
+      })
+      return prefs
+    },
+
+    updateUserPreferences: async (patch: UserPreferencesUpdate) => {
+      const prefs = await updateUserPreferencesApi(patch)
+      // Deliberately no citation-toggle seeding here: saving a new default
+      // in Settings applies from the next load, it does not flip the
+      // current session's /cite chip.
+      set({
+        userPreferences: prefs,
+        disabledCommandIds: disabledCommandIdsFrom(prefs),
+      })
+      return prefs
     },
 
     addWorkspace: (name: string, path: string) => {

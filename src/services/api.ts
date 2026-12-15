@@ -1115,6 +1115,77 @@ export async function fetchChatCommands(): Promise<ChatCommandsResponse> {
 }
 
 /**
+ * User preferences (Slice H): the backend is the source of truth for which
+ * tools/commands the user disabled, which entries are currently available
+ * (readiness gate), and the default citation mode. `enabled` is the
+ * effective state after applying `disabled_tools`/`disabled_commands`;
+ * unavailable entries carry `unavailable_reason` (tools) or stay locked
+ * with the beta hint used by Slice G (commands/modes).
+ */
+export interface PreferenceTool {
+  id: string
+  name: string
+  description?: string | null
+  available: boolean
+  enabled: boolean
+  unavailable_reason?: string | null
+}
+
+export interface PreferenceCommand {
+  id: string
+  label: string
+  detail?: string | null
+  available: boolean
+  enabled: boolean
+  unavailable_reason?: string | null
+}
+
+export interface PreferenceMode {
+  id: string
+  label: string
+  description?: string | null
+  detail?: string | null
+  available: boolean
+  enabled: boolean
+  unavailable_reason?: string | null
+}
+
+export interface UserPreferences {
+  tools: PreferenceTool[]
+  commands: PreferenceCommand[]
+  modes: PreferenceMode[]
+  citation_mode_default: CitationMode | null
+}
+
+/** Partial update: only the provided fields change on the backend. */
+export interface UserPreferencesUpdate {
+  disabled_tools?: string[]
+  disabled_commands?: string[]
+  citation_mode_default?: CitationMode | null
+}
+
+export async function fetchUserPreferences(): Promise<UserPreferences> {
+  const response = await fetchWithAuth('/users/me/preferences')
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(extractApiErrorMessage(errorData, 'Không thể tải tùy chọn của bạn'))
+  }
+  return response.json()
+}
+
+export async function updateUserPreferences(payload: UserPreferencesUpdate): Promise<UserPreferences> {
+  const response = await fetchWithAuth('/users/me/preferences', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(extractApiErrorMessage(errorData, 'Không thể lưu tùy chọn'))
+  }
+  return response.json()
+}
+
+/**
  * Send chat message and handle streaming updates with Bearer Token
  */
 export async function streamChatMessage(

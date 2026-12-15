@@ -1,462 +1,204 @@
-import { useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
-  IconSearchOutline16,
-  IconGlobeOutline14,
+  Button,
+  IconCloseOutline16,
   IconCodeOutline16,
   IconDataOutline16,
   IconFolderOpen16,
+  IconGlobeOutline14,
+  IconSearchOutline16,
+  IconSparkle16,
   SlidingSegmentedControl,
 } from '@/components/ui'
 import { useSettingsStore } from '@/store/useSettingsStore'
-import { useThemeStore } from '@/store/useThemeStore'
-
-const FEATURED = [
-  {
-    id: 'web-search',
-    name: 'Tìm kiếm Web',
-    desc: 'Thu thập thông tin mới nhất và trích xuất nguồn URL theo thời gian thực.',
-    color: '#0878F9',
-    icon: <IconGlobeOutline14 size={22} />,
-  },
-  {
-    id: 'code-runner',
-    name: 'Sandbox Mã',
-    desc: 'Chạy và kiểm thử mã nguồn Python/Node trong môi trường an toàn.',
-    color: '#16a34a',
-    icon: <IconCodeOutline16 size={22} />,
-  },
-  {
-    id: 'qdrant',
-    name: 'Qdrant RAG',
-    desc: 'Bộ nhớ ngữ nghĩa RAG cho tài liệu dự án, tìm kiếm vector semantics.',
-    color: '#ea580c',
-    icon: <IconDataOutline16 size={22} />,
-  },
-]
+import { useChatStore } from '@/store/useChatStore'
+import type { PreferenceTool } from '@/services/api'
+import {
+  BetaBadge,
+  SettingNotice,
+  SettingSection,
+  SettingToggleRow,
+  useUserPreferences,
+} from '../SettingControls'
+import { SettingsCard } from '../SettingsPrimitives'
+import css from './ToolsTab.module.css'
 
 type FilterTab = 'available' | 'connected'
 
-export function ToolsTab() {
-  const {
-    enableWebSearch,
-    enableCodeExecution,
-    mcpServers,
-    updateSettings,
-  } = useSettingsStore()
+/** Client icon per tool id; the backend catalog carries no icons. */
+function toolIcon(tool: PreferenceTool): ReactNode {
+  const haystack = `${tool.id} ${tool.name}`.toLowerCase()
+  if (/web|search|browse|fetch|url/.test(haystack)) return <IconGlobeOutline14 size={18} />
+  if (/code|sandbox|exec|python|terminal|script/.test(haystack)) return <IconCodeOutline16 size={18} />
+  if (/qdrant|vector|data|database|document|chunk|retriev/.test(haystack)) return <IconDataOutline16 size={18} />
+  return <IconSparkle16 size={18} />
+}
 
-  const { isDark } = useThemeStore()
+export function ToolsTab() {
+  const { preferences, loading, error, reload } = useUserPreferences()
+  const updateUserPreferences = useChatStore((state) => state.updateUserPreferences)
+  // MCP entries are display-only preview rows now (no MCP engine yet); the
+  // names/urls still come from the local settings list, nothing toggles.
+  const mcpServers = useSettingsStore((state) => state.mcpServers)
 
   const [filterTab, setFilterTab] = useState<FilterTab>('available')
   const [query, setQuery] = useState('')
+  const [pendingToolId, setPendingToolId] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
-  const cardBg = isDark ? 'var(--dsw-alias-bg-layer-1, #232324)' : '#FFFFFF'
-  const cardBorder = isDark ? '1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '1px solid #ECECEC'
-  const iconTileBg = isDark ? 'var(--dsw-alias-bg-layer-2, #2c2c2e)' : '#F5F5F5'
-  const divider = isDark ? 'var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08))' : '#EEEEEE'
-  const trackBg = isDark ? 'var(--dsw-alias-bg-layer-2, #2c2c2e)' : '#EEEEEE'
-  const pillActiveBg = isDark ? 'rgba(255, 255, 255, 0.12)' : '#FFFFFF'
-  const shadow = isDark ? '0 2px 6px rgba(0, 0, 0, 0.3)' : '0 2px 6px rgba(0, 0, 0, 0.08)'
+  const tools = useMemo(() => preferences?.tools ?? [], [preferences])
 
-  const productivityItems = [
-    {
-      key: 'web',
-      icon: <IconGlobeOutline14 size={16} />,
-      color: '#0878F9',
-      name: 'Tìm kiếm Web',
-      desc: 'Realtime search & URL citations',
-      enabled: enableWebSearch,
-      onToggle: () => updateSettings({ enableWebSearch: !enableWebSearch }),
-    },
-    {
-      key: 'code',
-      icon: <IconCodeOutline16 size={16} />,
-      color: '#16a34a',
-      name: 'Code Runner',
-      desc: 'Python / Node sandbox execution',
-      enabled: enableCodeExecution,
-      onToggle: () => updateSettings({ enableCodeExecution: !enableCodeExecution }),
-    },
-    {
-      key: 'qdrant',
-      icon: <IconDataOutline16 size={16} />,
-      color: '#ea580c',
-      name: 'Qdrant Vector DB',
-      desc: 'Semantic RAG collection storage',
-      enabled: true,
-      onToggle: null as null,
-    },
-  ]
+  const filteredTools = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return tools.filter((tool) => {
+      if (filterTab === 'connected' && !tool.enabled) return false
+      if (!q) return true
+      return (
+        tool.name.toLowerCase().includes(q) ||
+        tool.id.toLowerCase().includes(q) ||
+        (tool.description ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [tools, filterTab, query])
 
-  const filteredFeatured = FEATURED.filter((item) => {
-    const matchesSearch = query
-      ? item.name.toLowerCase().includes(query.toLowerCase()) ||
-        item.desc.toLowerCase().includes(query.toLowerCase())
-      : true
-    if (filterTab === 'connected') {
-      const isConn =
-        item.id === 'web-search' ? enableWebSearch :
-        item.id === 'code-runner' ? enableCodeExecution :
-        true
-      return matchesSearch && isConn
+  const filteredMcp = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return mcpServers
+    return mcpServers.filter(
+      (server) => server.name.toLowerCase().includes(q) || server.url.toLowerCase().includes(q),
+    )
+  }, [mcpServers, query])
+
+  const toggleTool = async (tool: PreferenceTool, nextEnabled: boolean) => {
+    // disabled_tools is derived from the currently loaded preferences:
+    // `enabled` is exactly "not in disabled_tools" on the backend (even
+    // for readiness-locked tools), so preserving every !enabled id keeps
+    // a previously disabled web/skill tool disabled across this update.
+    const disabledTools = tools.filter((t) => !t.enabled).map((t) => t.id)
+    const nextDisabledTools = nextEnabled
+      ? disabledTools.filter((id) => id !== tool.id)
+      : [...new Set([...disabledTools, tool.id])]
+    setPendingToolId(tool.id)
+    setSaveError(null)
+    try {
+      await updateUserPreferences({ disabled_tools: nextDisabledTools })
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Không thể lưu thay đổi. Thử lại sau.')
+    } finally {
+      setPendingToolId(null)
     }
-    return matchesSearch
-  })
-
-  const filteredProductivity = productivityItems.filter((item) => {
-    const matchesSearch = query
-      ? item.name.toLowerCase().includes(query.toLowerCase()) ||
-        item.desc.toLowerCase().includes(query.toLowerCase())
-      : true
-    if (filterTab === 'connected') {
-      return matchesSearch && item.enabled
-    }
-    return matchesSearch
-  })
-
-  const filteredMcp = mcpServers.filter((server) => {
-    const matchesSearch = query
-      ? server.name.toLowerCase().includes(query.toLowerCase()) ||
-        server.url.toLowerCase().includes(query.toLowerCase())
-      : true
-    if (filterTab === 'connected') {
-      return matchesSearch && server.enabled
-    }
-    return matchesSearch
-  })
-
-  const sectionLabel: React.CSSProperties = {
-    margin: '0 0 8px',
-    fontSize: 14,
-    fontWeight: 600,
-    color: isDark ? 'var(--dsw-alias-label-secondary, #999999)' : '#555555',
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-
-      {/* 1. Search Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          height: 38,
-          padding: '0 14px',
-          background: cardBg,
-          borderRadius: 999,
-          marginBottom: 12,
-          border: cardBorder,
-          boxSizing: 'border-box',
-        }}
-      >
-        <IconSearchOutline16 size={16} style={{ color: isDark ? '#888888' : '#777777', flexShrink: 0 }} />
+    <div className={css.root}>
+      {/* Search + scope filter (connected = enabled in preferences). */}
+      <div className={css.searchBar}>
+        <IconSearchOutline16 size={16} className={css.searchIcon} />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Tìm kiếm công cụ hoặc dịch vụ..."
-          style={{
-            width: '100%',
-            border: 'none',
-            outline: 'none',
-            background: 'transparent',
-            fontSize: 14,
-            color: 'var(--dsw-alias-label-primary, #181818)',
-            fontFamily: 'inherit',
-          }}
+          placeholder="Tìm kiếm công cụ..."
+          aria-label="Tìm kiếm công cụ"
+          className={css.searchInput}
         />
         {query && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: isDark ? '#aaaaaa' : '#888888',
-              fontSize: 14,
-              cursor: 'pointer',
-              padding: 0,
-            }}
-          >
-            ✕
+          <button type="button" onClick={() => setQuery('')} className={css.searchClear} aria-label="Xóa tìm kiếm">
+            <IconCloseOutline16 size={14} />
           </button>
         )}
       </div>
 
-      {/* 2. Available / Connected Sliding Segmented Control */}
-      <div style={{ marginBottom: 20 }}>
+      <div className={css.segmented}>
         <SlidingSegmentedControl<FilterTab>
           options={[
-            { id: 'available', label: 'Có sẵn (Available)' },
-            { id: 'connected', label: 'Đã kết nối (Connected)' },
+            { id: 'available', label: 'Có sẵn' },
+            { id: 'connected', label: 'Đã kết nối' },
           ]}
           value={filterTab}
-          onChange={(val) => setFilterTab(val)}
+          onChange={setFilterTab}
         />
       </div>
 
-      {/* 3. Featured Section */}
-      {filteredFeatured.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <h4 style={sectionLabel}>Featured</h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-            {filteredFeatured.map((card) => {
-              const isEnabled =
-                card.id === 'web-search' ? enableWebSearch :
-                card.id === 'code-runner' ? enableCodeExecution :
-                true
-
-              return (
-                <div
-                  key={card.id}
-                  onClick={() => {
-                    if (card.id === 'web-search') updateSettings({ enableWebSearch: !enableWebSearch })
-                    else if (card.id === 'code-runner') updateSettings({ enableCodeExecution: !enableCodeExecution })
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    padding: '16px 18px',
-                    borderRadius: 18,
-                    minHeight: 168,
-                    background: cardBg,
-                    border: cardBorder,
-                    cursor: 'pointer',
-                    boxSizing: 'border-box',
-                    transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                    e.currentTarget.style.boxShadow = isDark
-                      ? '0 8px 24px rgba(0, 0, 0, 0.35)'
-                      : '0 8px 24px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.04)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)'
-                    e.currentTarget.style.boxShadow = 'none'
-                  }}
-                  onMouseDown={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0) scale(0.985)'
-                  }}
-                  onMouseUp={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px) scale(1)'
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 12,
-                      background: iconTileBg,
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: card.color,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {card.icon}
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 600,
-                      color: 'var(--dsw-alias-label-primary, #181818)',
-                      marginTop: 10,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <span>{card.name}</span>
-                    {isEnabled && (
-                      <span
-                        style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: '50%',
-                          background: '#0878F9',
-                          display: 'inline-block',
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  <div style={{ fontSize: 12, color: isDark ? '#aaaaaa' : '#666666', lineHeight: 1.45, marginTop: 4 }}>
-                    {card.desc}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
+      {error && (
+        <SettingNotice
+          tone="error"
+          action={
+            <Button size="sm" variant="ghost" type="button" onClick={reload}>
+              Thử lại
+            </Button>
+          }
+        >
+          Không tải được danh sách công cụ. {error}
+        </SettingNotice>
+      )}
+      {saveError && (
+        <SettingNotice tone="error">Không lưu được thay đổi: {saveError}</SettingNotice>
       )}
 
-      {/* 4. Productivity Section */}
-      {filteredProductivity.length > 0 && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <h4 style={sectionLabel}>Productivity</h4>
-            <span style={{ fontSize: 13, color: isDark ? '#aaaaaa' : '#555555', cursor: 'pointer' }}>
-              See all &gt;
-            </span>
-          </div>
+      <SettingSection
+        title="Công cụ"
+        description="Bật/tắt được lưu trên máy chủ và áp dụng cho các lượt trò chuyện sau. Công cụ chưa sẵn sàng sẽ bị khóa kèm lý do."
+      >
+        {loading && !preferences && <SettingNotice>Đang tải danh sách công cụ…</SettingNotice>}
+        {!preferences && !loading && (
+          <SettingNotice>
+            Chưa tải được công cụ nào. Kiểm tra kết nối rồi bấm “Thử lại” ở trên.
+          </SettingNotice>
+        )}
+        {preferences && filteredTools.length === 0 && (
+          <SettingNotice>
+            {filterTab === 'connected'
+              ? 'Chưa có công cụ nào đang bật.'
+              : 'Không có công cụ phù hợp với tìm kiếm.'}
+          </SettingNotice>
+        )}
+        {preferences && filteredTools.length > 0 && (
+          <SettingsCard style={{ padding: 0, overflow: 'hidden' }}>
+            {filteredTools.map((tool) => (
+              <SettingToggleRow
+                key={tool.id}
+                icon={toolIcon(tool)}
+                name={tool.name}
+                description={tool.description ?? undefined}
+                checked={tool.enabled}
+                disabled={!tool.available}
+                disabledReason={
+                  tool.available
+                    ? null
+                    : tool.unavailable_reason ?? 'Công cụ chưa sẵn sàng để sử dụng.'
+                }
+                busy={pendingToolId === tool.id}
+                onToggle={(next) => void toggleTool(tool, next)}
+              />
+            ))}
+          </SettingsCard>
+        )}
+      </SettingSection>
 
-          <div
-            style={{
-              borderRadius: 18,
-              background: cardBg,
-              border: cardBorder,
-              padding: '4px 16px',
-            }}
-          >
-            {filteredProductivity.map((item, idx) => {
-              const isLast = idx === filteredProductivity.length - 1
-              return (
-                <div key={item.key}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      height: 54,
-                      boxSizing: 'border-box',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 10,
-                          background: iconTileBg,
-                          display: 'grid',
-                          placeItems: 'center',
-                          color: item.color,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {item.icon}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--dsw-alias-label-primary, #181818)' }}>
-                          {item.name}
-                        </div>
-                        <div style={{ fontSize: 12, color: isDark ? '#888888' : '#777777', marginTop: 1 }}>
-                          {item.desc}
-                        </div>
-                      </div>
-                    </div>
-
-                    {item.onToggle ? (
-                      <button
-                        type="button"
-                        onClick={item.onToggle}
-                        style={{
-                          border: 'none',
-                          background: 'transparent',
-                          color: '#0878F9',
-                          fontSize: 14,
-                          fontWeight: 500,
-                          cursor: 'pointer',
-                          padding: 0,
-                        }}
-                      >
-                        {item.enabled ? 'Ngắt kết nối' : 'Connect'}
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: 14, fontWeight: 500, color: '#0878F9' }}>
-                        Connect
-                      </span>
-                    )}
-                  </div>
-                  {!isLast && <div style={{ height: 1, background: divider, marginLeft: 44 }} />}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 5. MCP Servers Section */}
-      {filteredMcp.length > 0 && (
-        <div style={{ marginTop: 22 }}>
-          <h4 style={sectionLabel}>MCP Servers</h4>
-          <div
-            style={{
-              borderRadius: 18,
-              background: cardBg,
-              border: cardBorder,
-              padding: '4px 16px',
-            }}
-          >
-            {filteredMcp.map((server, idx) => {
-              const isLast = idx === filteredMcp.length - 1
-              return (
-                <div key={idx}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      height: 54,
-                      boxSizing: 'border-box',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 10,
-                          background: iconTileBg,
-                          display: 'grid',
-                          placeItems: 'center',
-                          color: '#0878F9',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <IconFolderOpen16 size={16} />
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--dsw-alias-label-primary, #181818)' }}>
-                          {server.name}
-                        </div>
-                        <div style={{ fontSize: 12, color: isDark ? '#888888' : '#777777', marginTop: 1 }}>
-                          {server.url}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const updated = mcpServers.map((s, i) =>
-                          i === idx ? { ...s, enabled: !s.enabled } : s
-                        )
-                        updateSettings({ mcpServers: updated })
-                      }}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: '#0878F9',
-                        fontSize: 14,
-                        fontWeight: 500,
-                        cursor: 'pointer',
-                        padding: 0,
-                      }}
-                    >
-                      {server.enabled ? 'Ngắt kết nối' : 'Connect'}
-                    </button>
-                  </div>
-                  {!isLast && <div style={{ height: 1, background: divider, marginLeft: 44 }} />}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {/* MCP: no engine yet — every row is a locked preview, no connect. */}
+      <SettingSection
+        title="MCP Servers"
+        description="MCP chưa có trên máy chủ nên chưa kết nối được. Các mục dưới đây chỉ để xem trước."
+      >
+        {filteredMcp.length === 0 ? (
+          <SettingNotice>Không có MCP server nào để hiển thị.</SettingNotice>
+        ) : (
+          <SettingsCard style={{ padding: 0, overflow: 'hidden' }}>
+            {filteredMcp.map((server) => (
+              <SettingToggleRow
+                key={`${server.name}-${server.url}`}
+                icon={<IconFolderOpen16 size={18} />}
+                name={server.name}
+                description={server.url}
+                disabled
+                disabledReason="Beta — chưa có MCP. Tính năng này chưa khả dụng."
+                trailing={<BetaBadge>Beta — chưa có MCP</BetaBadge>}
+              />
+            ))}
+          </SettingsCard>
+        )}
+      </SettingSection>
     </div>
   )
 }
-
