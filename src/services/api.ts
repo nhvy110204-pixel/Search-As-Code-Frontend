@@ -1080,6 +1080,13 @@ export const chatMessageApi = {
 // -------------------------------------------------------------
 
 /**
+ * Citation verification mode for a chat turn (Slice F): 'off' keeps the
+ * citation markers/sources but skips backend per-sentence verification;
+ * 'verified' runs the full verify-and-repair loop for that turn.
+ */
+export type CitationMode = 'off' | 'verified'
+
+/**
  * Send chat message and handle streaming updates with Bearer Token
  */
 export async function streamChatMessage(
@@ -1091,6 +1098,7 @@ export async function streamChatMessage(
   parentId?: string,
   llmKeyId?: string | null,
   reasoningEffort?: string | null,
+  citationMode?: CitationMode | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -1142,6 +1150,7 @@ export async function streamChatMessage(
         ...(parentId ? { parent_id: parentId } : {}),
         ...(llmKeyId ? { llm_key_id: llmKeyId } : {}),
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+        ...(citationMode ? { citation_mode: citationMode } : {}),
         client_request_id: clientRequestId,
         ...(resumeAfterEventId > 0 ? { resume_after_event_id: resumeAfterEventId } : {}),
       }),
@@ -1370,6 +1379,9 @@ export async function streamChatMessage(
               ? data.prompt_tokens + data.completion_tokens
               : data.total_tokens || 0,
             promptTokens: typeof data.prompt_tokens === 'number' ? data.prompt_tokens : undefined,
+            completionTokens: typeof data.completion_tokens === 'number' ? data.completion_tokens : undefined,
+            cachedTokens: typeof data.cached_tokens === 'number' ? data.cached_tokens : undefined,
+            cacheHitRate: typeof data.cache_hit_rate === 'number' ? data.cache_hit_rate : undefined,
             tps: data.tps,
             stageTimingsMs: Object.keys(stageTimingsMs).length > 0 ? stageTimingsMs : undefined,
           }

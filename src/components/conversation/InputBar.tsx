@@ -26,6 +26,7 @@ const SLASH_COMMANDS: CommandItem[] = [
   { id: 'debug', label: '/debug', detail: 'Chẩn đoán lỗi và gỡ lỗi mã nguồn', icon: <IconInspectOutline12 size={14} /> },
   { id: 'explain', label: '/explain', detail: 'Giải thích chi tiết kiến trúc hoặc chức năng', icon: <IconBrowseOutline16 size={14} /> },
   { id: 'terminal', label: '/terminal', detail: 'Đề xuất lệnh bash / powershell an toàn', icon: <IconCodeOutline16 size={14} /> },
+  { id: 'cite', label: '/cite', detail: 'Bật trích dẫn + kiểm chứng từng câu (cho tới khi tắt; gõ /cite đầu tin nhắn để bật riêng lượt đó)', icon: <IconInspectOutline12 size={14} /> },
 ]
 
 export interface InputBarProps {
@@ -41,7 +42,7 @@ export function InputBar({
   onSendMessage,
   onStopStreaming,
 }: InputBarProps) {
-  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, limitNotice, dismissLimitNotice } = useChatStore()
+  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
   const catalogProviders = useLlmCatalogStore((state) => state.providers)
@@ -127,7 +128,10 @@ export function InputBar({
     const val = e.target.value
     setText(val)
 
-    if (val.startsWith('/')) {
+    // The popup only applies while the text is a single slash token;
+    // once a space follows (e.g. typed `/cite câu hỏi...`) it closes so
+    // Enter sends the message instead of being swallowed by the popup.
+    if (val.startsWith('/') && !/\s/.test(val)) {
       setShowCommands(true)
       setCommandQuery(val.slice(1))
     } else {
@@ -137,6 +141,16 @@ export function InputBar({
 
   const handleSelectCommand = (cmd: CommandItem) => {
     if (!requireAuth()) return
+    if (cmd.id === 'cite') {
+      // Unlike the decorative commands, /cite is a session toggle: turn
+      // citation verification on and clear the input (no `/cite ` text
+      // left behind); the chip next to Plan mode shows it is active.
+      setCitationVerified(true)
+      setText('')
+      setShowCommands(false)
+      textareaRef.current?.focus()
+      return
+    }
     setText(`${cmd.label} `)
     setShowCommands(false)
     textareaRef.current?.focus()
@@ -345,6 +359,23 @@ export function InputBar({
                   }}
                 />
               </div>
+            )}
+
+            {citationVerified && (
+              <span className={css.citeChip}>
+                <IconInspectOutline12 size={12} />
+                <span>Trích dẫn: Bật</span>
+                <Tooltip label="Tắt kiểm chứng trích dẫn" delayMs={300}>
+                  <button
+                    type="button"
+                    className={css.citeChipClose}
+                    onClick={() => setCitationVerified(false)}
+                    aria-label="Tắt kiểm chứng trích dẫn"
+                  >
+                    <IconCloseOutline16 size={12} />
+                  </button>
+                </Tooltip>
+              </span>
             )}
           </div>
 

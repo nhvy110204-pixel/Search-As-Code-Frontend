@@ -25,6 +25,9 @@ export interface MessageStats {
   durationMs?: number
   tokens?: number
   promptTokens?: number
+  completionTokens?: number
+  cachedTokens?: number
+  cacheHitRate?: number
   tps?: number
   stageTimingsMs?: Record<string, number>
 }

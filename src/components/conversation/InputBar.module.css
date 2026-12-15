@@ -210,6 +210,42 @@
   cursor: default;
 }
 
+/* `/cite` session toggle indicator, shown next to the Plan mode pill
+   while citation verification is on for this session. */
+.citeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 999px;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.citeChipClose {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+.citeChipClose:hover {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
 
 .primary {
   display: grid;
@@ -268,6 +304,10 @@
   .add,
   .primary {
     width: 30px;
+    height: 30px;
+  }
+
+  .citeChip {
     height: 30px;
   }
 

@@ -62,6 +62,102 @@ function referencedCitationIndexes(content: string | undefined): Set<number> {
   return indexes
 }
 
+type StepGroup =
+  | { kind: 'search'; steps: ToolStep[] }
+  | { kind: 'single'; step: ToolStep }
+
+/** Consecutive retrieval previews collapse into one timeline row (samples
+ *  surface one "retrieve" call, not one row per chunk). */
+function groupSteps(steps: ToolStep[]): StepGroup[] {
+  const groups: StepGroup[] = []
+  for (const step of steps) {
+    const last = groups[groups.length - 1]
+    if (step.type === 'search' && last?.kind === 'search') {
+      last.steps.push(step)
+    } else if (step.type === 'search') {
+      groups.push({ kind: 'search', steps: [step] })
+    } else {
+      groups.push({ kind: 'single', step })
+    }
+  }
+  return groups
+}
+
+function friendlyStep(step: ToolStep): { title: string; sub?: string } {
+  if (step.id.startsWith('step-code-')) {
+    return { title: 'Sinh mã tìm kiếm', sub: 'Search-as-Code (Python)' }
+  }
+  if (step.id.startsWith('step-exec-')) {
+    return { title: step.title.replace('Thực thi Sandbox', 'Thực thi trong sandbox') }
+  }
+  switch (step.type) {
+    case 'read':
+      return { title: 'Đọc tài liệu', sub: step.title }
+    case 'web':
+      return { title: 'Truy xuất trang web', sub: step.title }
+    case 'diff':
+      return { title: 'Thay đổi tệp', sub: step.title }
+    case 'search':
+      return { title: step.title }
+    default:
+      return { title: step.title }
+  }
+}
+
+function StepStatusIcon({ status }: { status?: ToolStep['status'] }) {
+  if (status === 'running') {
+    return <span className={`${css.stepIcon} ${css.stepIconRunning}`} aria-hidden="true" />
+  }
+  if (status === 'error') {
+    return (
+      <span className={`${css.stepIcon} ${css.stepIconError}`} aria-hidden="true">
+        ✕
+      </span>
+    )
+  }
+  return (
+    <span className={`${css.stepIcon} ${css.stepIconOk}`} aria-hidden="true">
+      ✓
+    </span>
+  )
+}
+
+function StepGroupRow({ group }: { group: StepGroup }) {
+  const [open, setOpen] = useState(false)
+  const steps = group.kind === 'search' ? group.steps : [group.step]
+  const status: ToolStep['status'] = steps.some((s) => s.status === 'error')
+    ? 'error'
+    : steps.some((s) => s.status === 'running')
+      ? 'running'
+      : 'ok'
+  const first = steps[0]
+  const label = group.kind === 'search'
+    ? {
+        title: `Truy xuất bằng chứng · ${steps.length} đoạn`,
+        sub: first ? friendlyStep(first).title : undefined,
+      }
+    : friendlyStep(group.step)
+
+  return (
+    <div>
+      <button
+        type="button"
+        className={css.stepRow}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <StepStatusIcon status={status} />
+        <span className={css.stepTexts}>
+          <span className={css.stepTitle}>{label.title}</span>
+          {label.sub && <span className={css.stepSub}>{label.sub}</span>}
+        </span>
+        <span className={css.stepChevron} data-open={open || undefined} aria-hidden="true" />
+      </button>
+      {open && <div className={css.stepDetail}>{steps.map(renderStepBlock)}</div>}
+    </div>
+  )
+}
+
 function StepsAccordion({ steps, streaming }: { steps: ToolStep[]; streaming: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const isOpen = streaming || expanded
@@ -69,14 +165,19 @@ function StepsAccordion({ steps, streaming }: { steps: ToolStep[]; streaming: bo
   return (
     <DisclosureRow
       icon={<IconCodeOutline16 size={14} />}
-      title={streaming ? `Đang thực thi (${steps.length} bước)` : `Quá trình xử lý (${steps.length} bước)`}
+      title={streaming ? `Đang xử lý · ${steps.length} bước` : `Quá trình xử lý · ${steps.length} bước`}
       open={isOpen}
       expandable
       expandOnRowClick
       onToggle={() => setExpanded((v) => !v)}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
-        {steps.map(renderStepBlock)}
+      <div className={css.timeline}>
+        {groupSteps(steps).map((group, idx) => (
+          <StepGroupRow
+            key={group.kind === 'search' ? `search-${group.steps[0]?.id ?? idx}` : group.step.id}
+            group={group}
+          />
+        ))}
       </div>
     </DisclosureRow>
   )

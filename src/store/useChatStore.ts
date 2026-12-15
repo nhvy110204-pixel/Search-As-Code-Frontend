@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode } from '@/services/api'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, type ChatLimitCode, type CitationMode } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 import { useLlmKeysStore } from './useLlmKeysStore'
@@ -34,6 +34,9 @@ interface ChatStore {
   selectedModelId: string
   selectedEffort: string
   isPlanMode: boolean
+  // Slice F: session-level citation verification, toggled by the `/cite`
+  // slash command in the composer. Off by default; never persisted.
+  citationVerified: boolean
   abortController: AbortController | null
   limitNotice: ChatLimitNotice | null
 
@@ -53,6 +56,7 @@ interface ChatStore {
   setSelectedModel: (modelId: string, effort?: string) => void
   dismissLimitNotice: () => void
   togglePlanMode: () => void
+  setCitationVerified: (v: boolean) => void
   getActiveSession: () => ChatSession | undefined
 
   // Workspace Actions
@@ -116,6 +120,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     selectedModelId: PLATFORM_MODEL_ID,
     selectedEffort: 'high',
     isPlanMode: false,
+    citationVerified: false,
     abortController: null,
     limitNotice: null,
 
@@ -376,6 +381,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set((state) => ({ isPlanMode: !state.isPlanMode }))
     },
 
+    setCitationVerified: (v: boolean) => {
+      set({ citationVerified: v })
+    },
+
     addWorkspace: (name: string, path: string) => {
       const newWs: WorkspaceFolder = {
         id: `ws-${Date.now()}`,
@@ -412,7 +421,17 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
 
     sendMessage: async (content: string, attachments?: AttachmentFile[]) => {
-      if (!content.trim() && (!attachments || attachments.length === 0)) return
+      // One-shot `/cite` typed at the start of the message (Slice F):
+      // verifies citations for this turn only, without changing the
+      // session-level citationVerified default. The prefix is stripped
+      // from both the displayed user message and what is sent upstream.
+      // (`/cite` picked from the slash popup instead flips
+      // citationVerified via setCitationVerified and never reaches here.)
+      const citePrefixMatch = content.match(/^\s*\/cite(?:\s+|$)/i)
+      const oneShotCite = citePrefixMatch !== null
+      const effectiveContent = oneShotCite ? content.slice(citePrefixMatch[0].length) : content
+
+      if (!effectiveContent.trim() && (!attachments || attachments.length === 0)) return
       if (get().isStreaming) return
 
       const authState = useAuthStore.getState()
@@ -437,7 +456,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const userMessage: ChatMessage = {
         id: userMsgId,
         role: 'user',
-        content,
+        content: effectiveContent,
         attachments,
         timestamp: Date.now(),
       }
@@ -457,7 +476,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const currentTitle = activeSession.title
       const newTitle =
         activeSession.messages.length === 0 || currentTitle === 'Cuộc trò chuyện mới'
-          ? content.slice(0, 30) + (content.length > 30 ? '...' : '')
+          ? effectiveContent.slice(0, 30) + (effectiveContent.length > 30 ? '...' : '')
           : currentTitle
 
       let realSessionId = activeSession.id
@@ -686,6 +705,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
         }
       }
 
+      // Slice F: always send an explicit citation mode — 'verified' when
+      // this turn carries a one-shot `/cite` prefix or the session toggle
+      // is on, otherwise 'off' (markers/sources kept, no verify loop).
+      const citationMode: CitationMode = (oneShotCite || get().citationVerified) ? 'verified' : 'off'
+
       await streamChatMessage(
         updatedMessages,
         get().selectedModelId,
@@ -870,7 +894,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         realSessionId,
         parentMessageId,
         activeSession.llmKeyId ?? null,
-        reasoningEffortToSend
+        reasoningEffortToSend,
+        citationMode
       )
     },
   }
