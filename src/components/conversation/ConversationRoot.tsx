@@ -49,7 +49,9 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
   const [pendingApproval, setPendingApproval] = useState<{ reason: string; command?: string } | null>(null)
 
   const userPreferences = useChatStore((state) => state.userPreferences)
+  const selectedModeId = useChatStore((state) => state.selectedModeId)
   const activeModeLabel =
+    userPreferences?.modes.find((m) => m.id === selectedModeId)?.label ??
     userPreferences?.modes.find((m) => m.available)?.label ??
     userPreferences?.modes?.[0]?.label ??
     'Normal'

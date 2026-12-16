@@ -1200,6 +1200,7 @@ export async function streamChatMessage(
   citationMode?: CitationMode | null,
   command?: ChatCommandId | null,
   commands?: ChatCommandId[] | null,
+  mode?: string | null,
 ): Promise<void> {
   const completion = createStreamCompletion(callbacks.onDone)
   if (IS_MOCK) {
@@ -1253,6 +1254,7 @@ export async function streamChatMessage(
         ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         ...(citationMode ? { citation_mode: citationMode } : {}),
         ...(commands?.length ? { commands } : command ? { command } : {}),
+        ...(mode ? { mode } : {}),
         client_request_id: clientRequestId,
         ...(resumeAfterEventId > 0 ? { resume_after_event_id: resumeAfterEventId } : {}),
       }),

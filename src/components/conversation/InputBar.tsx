@@ -105,7 +105,7 @@ export function InputBar({
   onSendMessage,
   onStopStreaming,
 }: InputBarProps) {
-  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice, disabledCommandIds, loadUserPreferences, userPreferences } = useChatStore()
+  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice, disabledCommandIds, loadUserPreferences, userPreferences } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
   const catalogProviders = useLlmCatalogStore((state) => state.providers)
@@ -220,10 +220,14 @@ export function InputBar({
   // Composer mode pill mirrors the backend mode registry via
   // preferences.modes — the same source as the Settings Modes tab and the
   // hero mode dropdown — so availability (Normal now, Plan/Deep Research
-  // when shipped) is decided server-side in exactly one place.
+  // when shipped) is decided server-side in exactly one place. The picked
+  // mode is stored per session and sent with every turn.
   const modeOptions = buildModeDropdownOptions(userPreferences?.modes)
-  const activeModeId =
-    userPreferences?.modes.find((m) => m.available)?.id ?? 'normal'
+  const selectedModeId = useChatStore((state) => state.selectedModeId)
+  const setMode = useChatStore((state) => state.setMode)
+  const activeModeId = modeOptions.some((o) => o.value === selectedModeId)
+    ? selectedModeId
+    : (modeOptions.find((o) => !o.disabled)?.value ?? 'normal')
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
   const isChatBlocked = chatBlockReason !== null && attachments.length === 0
   const [isDragging, setIsDragging] = useState(false)
@@ -459,7 +463,7 @@ export function InputBar({
               placeholder={
                 !isAuthenticated
                   ? 'Nhấp vào đây hoặc đăng nhập để bắt đầu trò chuyện...'
-                  : isPlanMode
+                  : activeModeId === 'plan'
                     ? 'Nhập mục tiêu để lập kế hoạch hoặc gõ / để mở lệnh...'
                     : 'Gửi tin nhắn hoặc gõ / để xem lệnh nhanh...'
               }
@@ -516,10 +520,8 @@ export function InputBar({
                   value={activeModeId}
                   options={modeOptions}
                   onChange={(val) => {
-                    // Unavailable (beta) modes never fire onChange; keep the
-                    // local plan flag in sync for placeholder copy once the
-                    // backend ships a second mode.
-                    if ((val === 'plan') !== isPlanMode) togglePlanMode()
+                    // Unavailable (beta) modes never fire onChange.
+                    setMode(val)
                   }}
                 />
               </div>

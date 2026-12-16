@@ -33,7 +33,10 @@ interface ChatStore {
   availableModels: ModelOption[]
   selectedModelId: string
   selectedEffort: string
-  isPlanMode: boolean
+  /** Backend mode id in effect for the next turn ('normal', 'plan', ...).
+      The backend registry is the source of truth; an unknown id is ignored
+      server-side and the turn falls back to the configured default. */
+  selectedModeId: string
   // Slice F: session-level citation verification, toggled by the `/cite`
   // slash command in the composer. Off by default; never persisted.
   citationVerified: boolean
@@ -66,7 +69,7 @@ interface ChatStore {
   setMessageFeedback: (messageId: string, feedback: 'like' | 'dislike' | null) => void
   setSelectedModel: (modelId: string, effort?: string) => void
   dismissLimitNotice: () => void
-  togglePlanMode: () => void
+  setMode: (modeId: string) => void
   setCitationVerified: (v: boolean) => void
   loadUserPreferences: () => Promise<UserPreferences>
   updateUserPreferences: (patch: UserPreferencesUpdate) => Promise<UserPreferences>
@@ -141,7 +144,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     availableModels: DEFAULT_MODELS,
     selectedModelId: PLATFORM_MODEL_ID,
     selectedEffort: 'high',
-    isPlanMode: false,
+    selectedModeId: 'normal',
     citationVerified: false,
     abortController: null,
     limitNotice: null,
@@ -174,6 +177,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             updatedAt: new Date(b.updated_at).getTime(),
             modelId: existing?.modelId || get().selectedModelId,
             llmKeyId: b.llm_key_id ?? null,
+            modeId: existing?.modeId ?? get().selectedModeId,
             messages: existing?.messages || [],
           }
         })
@@ -218,7 +222,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         modelId: get().selectedModelId,
-        isPlanMode: get().isPlanMode,
+        modeId: get().selectedModeId,
         messages: [],
       }
 
@@ -237,6 +241,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set({ activeSessionId: sessionId })
 
       const active = get().sessions.find((s) => s.id === sessionId)
+      // The mode is a session property: switching sessions restores the
+      // mode that session was using.
+      if (active?.modeId) {
+        set({ selectedModeId: active.modeId })
+      }
       if (active && active.messages.length === 0 && useAuthStore.getState().isAuthenticated) {
         try {
           const res = await chatMessageApi.list(sessionId, 1, 100)
@@ -299,7 +308,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         modelId: source.modelId,
-        isPlanMode: source.isPlanMode,
+        modeId: source.modeId ?? get().selectedModeId,
         messages: nextMessages,
       }
 
@@ -403,8 +412,15 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
     dismissLimitNotice: () => set({ limitNotice: null }),
 
-    togglePlanMode: () => {
-      set((state) => ({ isPlanMode: !state.isPlanMode }))
+    setMode: (modeId: string) => {
+      const nextMode = modeId || 'normal'
+      set((state) => {
+        const nextSessions = state.sessions.map((s) =>
+          s.id === state.activeSessionId ? { ...s, modeId: nextMode } : s
+        )
+        saveSessions(nextSessions)
+        return { selectedModeId: nextMode, sessions: nextSessions }
+      })
     },
 
     setCitationVerified: (v: boolean) => {
@@ -975,7 +991,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
         reasoningEffortToSend,
         citationMode,
         turnCommands[0] ?? null,
-        turnCommands.length > 0 ? turnCommands : null
+        turnCommands.length > 0 ? turnCommands : null,
+        // Per-turn mode: the session's mode wins, the composer selection is
+        // the fallback for a session created before the choice was made.
+        activeSession.modeId ?? get().selectedModeId
       )
     },
   }

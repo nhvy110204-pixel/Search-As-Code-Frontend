@@ -41,7 +41,7 @@ export function ChatView() {
     sessions,
     activeSessionId,
     isStreaming,
-    isPlanMode,
+    selectedModeId,
     sendMessage,
     stopStreaming,
     setMessageFeedback,
@@ -148,7 +148,7 @@ export function ChatView() {
       <div className={css.composerContainer}>
         <ChatInput
           isStreaming={isStreaming}
-          isPlanMode={isPlanMode}
+          isPlanMode={selectedModeId === 'plan'}
           onSendMessage={sendMessage}
           onStopStreaming={stopStreaming}
         />

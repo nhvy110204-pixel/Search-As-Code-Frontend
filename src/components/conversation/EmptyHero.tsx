@@ -17,18 +17,19 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
   const { getActiveProject } = useProjectStore()
   const { navigateToProjects, navigateToProjectDetail } = useViewStore()
   const userPreferences = useChatStore((state) => state.userPreferences)
-  const isPlanMode = useChatStore((state) => state.isPlanMode)
-  const togglePlanMode = useChatStore((state) => state.togglePlanMode)
+  const selectedModeId = useChatStore((state) => state.selectedModeId)
+  const setMode = useChatStore((state) => state.setMode)
 
   const { isAuthenticated, openLoginModal } = useAuthStore()
 
   const activeProject = getActiveProject()
   // Same backend-driven mode dropdown as the composer pill (the hero hides
-  // that pill): options come from preferences.modes, the first available
-  // mode is the one in effect. No frontend-only preset concept.
+  // that pill): options come from preferences.modes and the picked mode is
+  // the one in effect. No frontend-only preset concept.
   const modeOptions = buildModeDropdownOptions(userPreferences?.modes)
-  const activeModeId =
-    userPreferences?.modes.find((m) => m.available)?.id ?? 'normal'
+  const activeModeId = modeOptions.some((o) => o.value === selectedModeId)
+    ? selectedModeId
+    : (modeOptions.find((o) => !o.disabled)?.value ?? 'normal')
   const activeModeDescription =
     modeOptions.find((o) => o.value === activeModeId)?.description
 
@@ -103,7 +104,7 @@ export function EmptyHero({ onOpenWorkspacePicker }: EmptyHeroProps) {
               title={activeModeDescription}
               ariaLabel="Mode hiện tại"
               onChange={(val) => {
-                if ((val === 'plan') !== isPlanMode) togglePlanMode()
+                setMode(val)
               }}
             />
           </div>

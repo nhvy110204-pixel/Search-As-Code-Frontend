@@ -20,8 +20,8 @@ export function Header() {
     selectedModelId,
     setSelectedModel,
     setSessionLlmKey,
-    isPlanMode,
-    togglePlanMode,
+    selectedModeId,
+    setMode,
     activeWorkspaceId,
     workspaces,
     activeSessionId,
@@ -67,8 +67,8 @@ export function Header() {
 
       <div className={css.right}>
         <PlanModeControl
-          isPlanMode={isPlanMode}
-          onToggle={togglePlanMode}
+          isPlanMode={selectedModeId === 'plan'}
+          onToggle={() => setMode(selectedModeId === 'plan' ? 'normal' : 'plan')}
         />
 
         {hasMessages && (

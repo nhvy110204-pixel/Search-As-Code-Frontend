@@ -98,7 +98,9 @@ export interface ChatSession {
   messages: ChatMessage[]
   modelId: string
   llmKeyId?: string | null
-  isPlanMode?: boolean
+  /** Backend mode id in effect for this session ('normal', 'plan', ...).
+      Mirrors the backend mode registry; unknown ids are ignored server-side. */
+  modeId?: string
   isArchived?: boolean
   isPinned?: boolean
   forkedFromId?: string | null
