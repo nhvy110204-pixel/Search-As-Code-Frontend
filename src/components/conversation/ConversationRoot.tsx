@@ -8,12 +8,11 @@ import { useChatStore } from '@/store/useChatStore'
 import { useRightPanelStore } from '@/store/useRightPanelStore'
 import { useProjectStore } from '@/store/useProjectStore'
 import { useViewStore } from '@/store/useViewStore'
-import { useSettingsStore } from '@/store/useSettingsStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { EmptyHero } from './EmptyHero'
 import { ChatView } from './ChatView'
 import { InputBar } from './InputBar'
-import { AgentPresetLabel } from '@/components/agent-preset/AgentPresetLabel'
+import { ModeLabel } from './ModeLabel'
 import { QuestionComposer } from '@/components/questions/QuestionComposer'
 import { PlanReviewPanel } from '@/components/questions/PlanReviewPanel'
 import { ApprovalPanel } from './ApprovalPanel'
@@ -49,8 +48,11 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
   const [pendingPlan, setPendingPlan] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<{ reason: string; command?: string } | null>(null)
 
-  const { getActivePreset } = useSettingsStore()
-  const activePreset = getActivePreset()
+  const userPreferences = useChatStore((state) => state.userPreferences)
+  const activeModeLabel =
+    userPreferences?.modes.find((m) => m.available)?.label ??
+    userPreferences?.modes?.[0]?.label ??
+    'Normal'
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0]
   const messages = activeSession?.messages || []
@@ -171,7 +173,7 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
 
                 {!isHero && (
                   <div className={css.headerActions}>
-                    <AgentPresetLabel presetName={activePreset?.name || 'Standard mode'} />
+                    <ModeLabel label={activeModeLabel} />
                   </div>
                 )}
               </div>

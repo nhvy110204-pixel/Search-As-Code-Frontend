@@ -143,14 +143,6 @@ export interface ModelOption {
 /** Id of the built-in project-default model option (no BYOK key attached). */
 export const PLATFORM_MODEL_ID = 'platform-default'
 
-export interface AgentPreset {
-  id: string
-  name: string
-  description: string
-  systemPrompt: string
-  icon?: string
-}
-
 export interface AppSettings {
   apiKey: string
   systemPrompt: string

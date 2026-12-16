@@ -211,7 +211,9 @@
 }
 
 /* `/cite` session toggle indicator, shown next to the Plan mode pill
-   while citation verification is on for this session. */
+   while citation verification is on for this session. The same chip is
+   reused for each one-shot command prefix present in the draft, with its
+   own close button stripping that prefix from the text. */
 .citeChip {
   display: inline-flex;
   align-items: center;
@@ -244,6 +246,21 @@
 
 .citeChipClose:hover {
   background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
+/* Draft slash-command chips: the remove × only appears while the chip is
+   hovered (or its close button holds focus, for keyboard users); the
+   session citation chip above keeps its × always visible. Opacity keeps
+   the layout reserved so revealing × never shifts the row. */
+.commandChip .citeChipClose {
+  opacity: 0;
+  transition: opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+    background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+.commandChip:hover .citeChipClose,
+.commandChip:focus-within .citeChipClose {
+  opacity: 1;
 }
 
 

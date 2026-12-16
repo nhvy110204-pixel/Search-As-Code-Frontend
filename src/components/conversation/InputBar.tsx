@@ -10,8 +10,10 @@ import {
   IconListPenOutline16, IconSearchOutline16, IconInspectOutline12,
   IconBrowseOutline16, IconCodeOutline16, IconCloseOutline16,
   IconBranchOutline16, IconChecklistOutline14,
+  IconGlobeOutline14, IconSettingsOutline16,
 } from '@/components/ui'
 import { fetchChatCommands, type ChatCommand, type ChatCommandsResponse } from '@/services/api'
+import { buildModeDropdownOptions } from './modeDropdown'
 import { useChatStore } from '@/store/useChatStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useLlmKeysStore } from '@/store/useLlmKeysStore'
@@ -26,8 +28,8 @@ import css from './InputBar.module.css'
 const COMMAND_ICONS: Record<string, ReactNode> = {
   goal: <IconSparkle16 size={14} />,
   plan: <IconListPenOutline16 size={14} />,
-  browser: <IconSearchOutline16 size={14} />,
-  debug: <IconInspectOutline12 size={14} />,
+  browser: <IconGlobeOutline14 size={14} />,
+  debug: <IconSettingsOutline16 size={14} />,
   explain: <IconBrowseOutline16 size={14} />,
   compare: <IconBranchOutline16 size={14} />,
   find: <IconSearchOutline16 size={14} />,
@@ -52,7 +54,7 @@ const FALLBACK_SLASH_COMMANDS: CommandItem[] = [
   { id: 'find', label: '/find', detail: 'Tìm thông tin trong tài liệu dự án', icon: COMMAND_ICONS.find },
   { id: 'table', label: '/table', detail: 'Trình bày kết quả dạng bảng', icon: COMMAND_ICONS.table },
   { id: 'terminal', label: '/terminal', detail: 'Đề xuất lệnh bash / powershell an toàn', icon: COMMAND_ICONS.terminal, available: false, disabledHint: BETA_COMMAND_HINT },
-  { id: 'cite', label: '/cite', detail: 'Bật trích dẫn + kiểm chứng từng câu (cho tới khi tắt; gõ /cite đầu tin nhắn để bật riêng lượt đó)', icon: COMMAND_ICONS.cite },
+  { id: 'cite', label: '/cite', detail: 'Trích dẫn và kiểm chứng từng câu)', icon: COMMAND_ICONS.cite },
 ]
 
 const FALLBACK_BY_ID = new Map(FALLBACK_SLASH_COMMANDS.map((c) => [c.id, c]))
@@ -103,7 +105,7 @@ export function InputBar({
   onSendMessage,
   onStopStreaming,
 }: InputBarProps) {
-  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice, disabledCommandIds, loadUserPreferences } = useChatStore()
+  const { availableModels, selectedModelId, selectedEffort, setSelectedModel, isPlanMode, togglePlanMode, citationVerified, setCitationVerified, limitNotice, dismissLimitNotice, disabledCommandIds, loadUserPreferences, userPreferences } = useChatStore()
   const { isAuthenticated, openLoginModal } = useAuthStore()
   const { keys, fetchKeys } = useLlmKeysStore()
   const catalogProviders = useLlmCatalogStore((state) => state.providers)
@@ -205,6 +207,23 @@ export function InputBar({
   }, [slashCommands, disabledCommandIds])
 
   const [text, setText] = useState('')
+  // Completed one-shot commands live ONLY as chips in the toolbar row,
+  // never as text: as soon as a token is finished (typed with a trailing
+  // space, or picked from the popup) it is stripped from the textarea and
+  // recorded here; sending re-attaches the prefixes so the store's parser
+  // sees the same draft shape as before.
+  const [draftCommands, setDraftCommands] = useState<string[]>([])
+  const addDraftCommand = (id: string) => {
+    setDraftCommands((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
+  // Composer mode pill mirrors the backend mode registry via
+  // preferences.modes — the same source as the Settings Modes tab and the
+  // hero mode dropdown — so availability (Normal now, Plan/Deep Research
+  // when shipped) is decided server-side in exactly one place.
+  const modeOptions = buildModeDropdownOptions(userPreferences?.modes)
+  const activeModeId =
+    userPreferences?.modes.find((m) => m.available)?.id ?? 'normal'
   const [attachments, setAttachments] = useState<AttachmentFile[]>([])
   const isChatBlocked = chatBlockReason !== null && attachments.length === 0
   const [isDragging, setIsDragging] = useState(false)
@@ -234,15 +253,36 @@ export function InputBar({
   // Handle slash commands detection
   const handleTextChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     if (!requireAuth()) return
-    const val = e.target.value
+    let val = e.target.value
+
+    // Move finished head tokens into chip state: a token counts as
+    // finished once whitespace follows it (`/find `, or a pasted
+    // `/find /table câu hỏi`), so the textarea keeps only the question
+    // itself. A token still being typed (no trailing space yet) stays in
+    // the text for the popup to complete.
+    for (let i = 0; i < 3; i++) {
+      const m = val.match(/^\s*\/(cite|explain|compare|find|table)\s+/i)
+      if (!m) break
+      addDraftCommand(m[1].toLowerCase())
+      val = val.slice(m[0].length)
+    }
     setText(val)
 
-    // The popup only applies while the text is a single slash token;
-    // once a space follows (e.g. typed `/cite câu hỏi...`) it closes so
-    // Enter sends the message instead of being swallowed by the popup.
-    if (val.startsWith('/') && !/\s/.test(val)) {
+    // The popup applies while the cursor token is a slash token at the
+    // draft head: completed commands already live in chip state, so the
+    // remaining head tokens in the text are what count (stacked commands
+    // like `/find /t…` keep offering the popup). Once a non-command word
+    // follows (e.g. `/cite câu hỏi...`) it closes so Enter sends the
+    // message instead of being swallowed by the popup.
+    const lastSpace = val.lastIndexOf(' ')
+    const lastToken = val.slice(lastSpace + 1)
+    const headTokens = val.slice(0, lastSpace + 1).split(/\s+/).filter(Boolean)
+    const headIsAllCommands = headTokens.every((t) =>
+      /^\/(cite|explain|compare|find|table)$/i.test(t),
+    )
+    if (lastToken.startsWith('/') && headIsAllCommands) {
       setShowCommands(true)
-      setCommandQuery(val.slice(1))
+      setCommandQuery(lastToken.slice(1))
     } else {
       setShowCommands(false)
     }
@@ -253,27 +293,47 @@ export function InputBar({
     // Beta rows are locked in the popup already; guard here as well so a
     // locked command can never insert its prefix into the composer.
     if (cmd.available === false) return
+    // The picked command becomes a chip, not text: drop only the current
+    // (last) slash token from the textarea and keep whatever precedes it
+    // (`/find /t…` picking /table keeps `/find`'s chip plus the token's
+    // head text, and adds the /table chip).
+    const lastSpace = text.lastIndexOf(' ')
+    const headText = lastSpace >= 0 ? text.slice(0, lastSpace + 1) : ''
     if (cmd.id === 'cite') {
       // Unlike the decorative commands, /cite is a session toggle: turn
-      // citation verification on and clear the input (no `/cite ` text
-      // left behind); the chip next to Plan mode shows it is active.
+      // citation verification on and drop the `/cite` token (completed
+      // command chips stay); the chip next to Plan mode shows it is
+      // active.
       setCitationVerified(true)
-      setText('')
+      setText(headText)
       setShowCommands(false)
       textareaRef.current?.focus()
       return
     }
-    setText(`${cmd.label} `)
+    addDraftCommand(cmd.id)
+    setText(headText)
     setShowCommands(false)
+    textareaRef.current?.focus()
+  }
+
+  // Remove one chip; the command simply stops applying to the next send.
+  const removeDraftCommand = (id: string) => {
+    setDraftCommands((prev) => prev.filter((c) => c !== id))
     textareaRef.current?.focus()
   }
 
   const handleSend = () => {
     if (!requireAuth()) return
-    if ((!text.trim() && attachments.length === 0) || isStreaming) return
+    // Re-attach chip commands as head prefixes so the store parses the
+    // exact same draft shape as when the tokens lived in the textarea.
+    const effectiveText = draftCommands.length > 0
+      ? [...draftCommands.map((id) => `/${id}`), text].filter(Boolean).join(' ')
+      : text
+    if ((!effectiveText.trim() && attachments.length === 0) || isStreaming) return
     if (isChatBlocked) return
-    onSendMessage(text, attachments.length > 0 ? attachments : undefined)
+    onSendMessage(effectiveText, attachments.length > 0 ? attachments : undefined)
     setText('')
+    setDraftCommands([])
     setAttachments([])
     setShowCommands(false)
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
@@ -400,8 +460,8 @@ export function InputBar({
                 !isAuthenticated
                   ? 'Nhấp vào đây hoặc đăng nhập để bắt đầu trò chuyện...'
                   : isPlanMode
-                  ? 'Nhập mục tiêu để lập kế hoạch hoặc gõ / để mở lệnh...'
-                  : 'Gửi tin nhắn hoặc gõ / để xem lệnh nhanh...'
+                    ? 'Nhập mục tiêu để lập kế hoạch hoặc gõ / để mở lệnh...'
+                    : 'Gửi tin nhắn hoặc gõ / để xem lệnh nhanh...'
               }
               value={text}
               onFocus={() => {
@@ -446,38 +506,19 @@ export function InputBar({
               </button>
             </Tooltip>
 
-            {/* Hero (new chat) already carries the mode/preset selector in
+            {/* Hero (new chat) already carries the same mode dropdown in
                 the workspace row above, so the pill would be a duplicate. */}
             {!hero && (
               <div className={css.modes}>
                 <SelectDropdown
                   variant="pill"
                   placement="top"
-                  value={isPlanMode ? 'plan' : 'chat'}
-                  options={[
-                    {
-                      value: 'chat',
-                      label: 'Normal',
-                      description: 'Direct conversation & immediate response',
-                    },
-                    {
-                      value: 'plan',
-                      label: 'Plan Mode',
-                      description: 'Auto create and review action plan before execution',
-                      disabled: true,
-                      tooltip: 'Beta — chưa có mode này',
-                    },
-                    {
-                      value: 'research',
-                      label: 'Deep Research',
-                      description: 'Deep multi-step research across project documents',
-                      disabled: true,
-                      tooltip: 'Beta — chưa có mode này',
-                    },
-                  ]}
+                  value={activeModeId}
+                  options={modeOptions}
                   onChange={(val) => {
-                    // plan/research are beta-locked above; never toggle here.
-                    if (val === 'plan' || val === 'research') return
+                    // Unavailable (beta) modes never fire onChange; keep the
+                    // local plan flag in sync for placeholder copy once the
+                    // backend ships a second mode.
                     if ((val === 'plan') !== isPlanMode) togglePlanMode()
                   }}
                 />
@@ -487,7 +528,7 @@ export function InputBar({
             {citationVerified && (
               <span className={css.citeChip}>
                 <IconInspectOutline12 size={12} />
-                <span>Trích dẫn: Bật</span>
+                <span>Trích dẫn</span>
                 <Tooltip label="Tắt kiểm chứng trích dẫn" delayMs={300}>
                   <button
                     type="button"
@@ -500,6 +541,25 @@ export function InputBar({
                 </Tooltip>
               </span>
             )}
+
+            {/* One-shot commands completed into chips: the textarea holds
+                only the question, × drops that command from the next send. */}
+            {draftCommands.map((id) => (
+              <span key={id} className={`${css.citeChip} ${css.commandChip}`}>
+                {COMMAND_ICONS[id]}
+                <span>/{id}</span>
+                <Tooltip label={`Gỡ lệnh /${id} khỏi tin nhắn`} delayMs={300}>
+                  <button
+                    type="button"
+                    className={css.citeChipClose}
+                    aria-label={`Gỡ lệnh /${id}`}
+                    onClick={() => removeDraftCommand(id)}
+                  >
+                    <IconCloseOutline16 size={12} />
+                  </button>
+                </Tooltip>
+              </span>
+            ))}
           </div>
 
           <div className={css.trailing}>
@@ -550,7 +610,7 @@ export function InputBar({
                 <button
                   type="button"
                   className={css.primary}
-                  disabled={(!text.trim() && attachments.length === 0) || isChatBlocked}
+                  disabled={(!text.trim() && draftCommands.length === 0 && attachments.length === 0) || isChatBlocked}
                   onClick={handleSend}
                   aria-label="Gửi tin nhắn"
                 >
