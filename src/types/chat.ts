@@ -96,7 +96,9 @@ export type PendingInteraction =
       kind: 'question'
       interactionId: string
       question: string
-      options: string[]
+      /** Suggested answers (harness AskUserQuestionOption shape): the label
+          is the answer value, the description is context shown under it. */
+      options: Array<{ label: string; description?: string }>
       context?: string
       runId: string
     }

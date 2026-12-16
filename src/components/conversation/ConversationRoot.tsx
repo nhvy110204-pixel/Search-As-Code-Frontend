@@ -39,6 +39,17 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
   const pendingInteraction = useChatStore((state) => state.pendingInteraction)
   const interactionError = useChatStore((state) => state.interactionError)
   const answerInteraction = useChatStore((state) => state.answerInteraction)
+  // Harness ``busy``: while an answer is in flight the takeover surface
+  // freezes; a failed delivery re-enables it with the error in its footer.
+  const [interactionBusy, setInteractionBusy] = useState(false)
+  const submitInteraction = async (answer: string, decision?: 'approved' | 'rejected') => {
+    setInteractionBusy(true)
+    try {
+      await answerInteraction(answer, decision)
+    } finally {
+      setInteractionBusy(false)
+    }
+  }
   const { getActiveProject } = useProjectStore()
   const { navigateToProjectDetail } = useViewStore()
 
@@ -230,45 +241,35 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
             <div className={css.composerSeat}>
               {pendingInteraction ? (
                 pendingInteraction.kind === 'plan_review' ? (
-                  <>
-                    <PlanReviewPanel
-                      planContent={pendingInteraction.planContent}
-                      onApprove={() => answerInteraction('', 'approved')}
-                      onReject={() => answerInteraction('', 'rejected')}
-                    />
-                    {interactionError && (
-                      <div className={css.interactionError} role="alert">
-                        {interactionError}
-                      </div>
-                    )}
-                  </>
+                  <PlanReviewPanel
+                    planContent={pendingInteraction.planContent}
+                    busy={interactionBusy}
+                    feedback={interactionError}
+                    onApprove={() => { void submitInteraction('', 'approved') }}
+                    onReject={() => { void submitInteraction('', 'rejected') }}
+                  />
                 ) : (
-                  <>
-                    <QuestionComposer
-                      questions={[
-                        {
-                          id: pendingInteraction.interactionId,
-                          question: pendingInteraction.question,
-                          context: pendingInteraction.context,
-                          options:
-                            pendingInteraction.options.length > 0
-                              ? pendingInteraction.options.map((label) => ({ label }))
-                              : undefined,
-                        },
-                      ]}
-                      onSubmit={(answers) => {
-                        const value = answers[pendingInteraction.interactionId]
-                        const text = Array.isArray(value) ? value.join(', ') : String(value || '')
-                        answerInteraction(text)
-                      }}
-                      onSkip={() => answerInteraction('Bỏ qua câu hỏi này.')}
-                    />
-                    {interactionError && (
-                      <div className={css.interactionError} role="alert">
-                        {interactionError}
-                      </div>
-                    )}
-                  </>
+                  <QuestionComposer
+                    busy={interactionBusy}
+                    feedback={interactionError}
+                    questions={[
+                      {
+                        id: pendingInteraction.interactionId,
+                        question: pendingInteraction.question,
+                        context: pendingInteraction.context,
+                        options:
+                          pendingInteraction.options.length > 0
+                            ? pendingInteraction.options
+                            : undefined,
+                      },
+                    ]}
+                    onSubmit={(answers) => {
+                      const value = answers[pendingInteraction.interactionId]
+                      const text = Array.isArray(value) ? value.join(', ') : String(value || '')
+                      void submitInteraction(text)
+                    }}
+                    onSkip={() => { void submitInteraction('Bỏ qua câu hỏi này.') }}
+                  />
                 )
               ) : (
                 <InputBar

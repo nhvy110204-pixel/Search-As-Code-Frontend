@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Button } from '@/components/ui'
+import { Button, StateDot } from '@/components/ui'
 import { AssistantMarkdown } from '@/components/chat/AssistantMarkdown'
 import css from './PlanReviewPanel.module.css'
 
@@ -7,30 +6,24 @@ export interface PlanReviewPanelProps {
   planContent: string
   onApprove: () => void
   onReject: () => void
+  /** A decision is in flight: both buttons freeze (harness ``busy``). */
+  busy?: boolean
+  /** Delivery failure shown in the footer feedback slot (role=status). */
+  feedback?: string | null
 }
 
 export function PlanReviewPanel({
   planContent,
   onApprove,
   onReject,
+  busy = false,
+  feedback = null,
 }: PlanReviewPanelProps) {
-  const [answered, setAnswered] = useState(false)
-
-  const handleApprove = () => {
-    setAnswered(true)
-    onApprove()
-  }
-
-  const handleReject = () => {
-    setAnswered(true)
-    onReject()
-  }
-
   return (
     <div className={css.frame}>
-      <div className={css.card}>
+      <div className={css.card} aria-busy={busy}>
         <div className={css.strip}>
-          <span className={css.dot} />
+          <StateDot state={busy ? 'ongoing' : 'warning'} />
           <span>Đang đợi xem xét và duyệt kế hoạch (Plan Review)</span>
         </div>
 
@@ -39,19 +32,19 @@ export function PlanReviewPanel({
         </div>
 
         <div className={css.footer}>
-          <div />
+          <div className={css.feedback} role="status">{feedback}</div>
           <div className={css.actions}>
             <Button
               variant="outline"
-              disabled={answered}
-              onClick={handleReject}
+              disabled={busy}
+              onClick={onReject}
             >
               Từ chối kế hoạch
             </Button>
             <Button
               variant="primary"
-              disabled={answered}
-              onClick={handleApprove}
+              disabled={busy}
+              onClick={onApprove}
             >
               Phê duyệt kế hoạch
             </Button>

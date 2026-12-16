@@ -1498,7 +1498,16 @@ export async function streamChatMessage(
               kind: 'question',
               interactionId,
               question: String(data.question || ''),
-              options: Array.isArray(data.options) ? data.options.map((o: any) => String(o)) : [],
+              options: Array.isArray(data.options)
+                ? data.options.map((o: any) =>
+                    typeof o === 'string'
+                      ? { label: o }
+                      : {
+                          label: String(o?.label || ''),
+                          ...(o?.description ? { description: String(o.description) } : {}),
+                        },
+                  ).filter((o: { label: string }) => o.label)
+                : [],
               context: data.context ? String(data.context) : undefined,
               runId: String(data.run_id || ''),
             })

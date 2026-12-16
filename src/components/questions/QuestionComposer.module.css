@@ -26,6 +26,24 @@
   box-sizing: border-box;
 }
 
+/* Collapsed to the header strip: the card hugs the title row so the
+   conversation above stays readable while the question waits. */
+.cardMinimized {
+  max-height: none;
+}
+
+.cardMinimized .header {
+  padding-bottom: 14px;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .header {
   display: flex;
   align-items: flex-start;
@@ -53,12 +71,22 @@
   font-weight: 500;
 }
 
-.context {
-  margin-top: 4px;
+.questionTitle {
+  flex-shrink: 0;
+  margin: 5px 24px 0;
+}
+
+.cardMinimized .title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.detail {
+  flex-shrink: 0;
+  margin: 4px 24px 8px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 400;
 }
 
 .footerActions {
@@ -231,6 +259,7 @@
 }
 
 .description {
+  display: block;
   color: var(--dsw-alias-label-tertiary);
   font-size: 14px;
   line-height: 24px;
@@ -250,33 +279,81 @@
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.customRow:hover,
-.customRow:focus-within,
+.customRow:focus-within:not(.customRowYielded),
 .customRowActive {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.customRow:focus-within,
+@media (hover: hover) {
+  .customRow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.customRow:focus-within:not(.customRowYielded),
 .customRowActive {
   border-color: var(--dsw-alias-border-l2);
 }
 
-.customInput {
-  flex: 1;
+/* Auto-growing free-text answer (harness AnswerField): mirror and textarea
+   share one grid cell, the mirror sizes it, and the textarea stretches to
+   it. The two layers MUST keep identical type, padding and wrapping. */
+.field {
+  display: grid;
   min-width: 0;
-  padding: 0;
+  --dsh-answer-field-padding: 0;
+}
+
+.field > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: var(--dsh-answer-field-padding);
+  font: inherit;
+  font-size: 14px;
+  line-height: 24px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.fieldMirror {
+  box-sizing: content-box;
+  max-height: 144px;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.fieldInput {
+  resize: none;
+  overflow-y: auto;
   border: none;
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   caret-color: var(--dsw-alias-state-business-primary);
-  font: inherit;
-  font-size: 14px;
-  line-height: 24px;
 }
 
-.customInput::placeholder {
+.fieldInput::placeholder {
   color: var(--dsw-alias-label-caption);
+}
+
+.customInline {
+  flex: 1;
+}
+
+/* Optionless question: the free-form answer is the whole body. */
+.customBlock {
+  min-height: 64px;
+  flex-shrink: 0;
+  margin: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-alias-bg-module-platform);
+  --dsh-answer-field-padding: 8px 12px;
+}
+
+.customBlock:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .footer {
@@ -286,5 +363,14 @@
   gap: 12px;
   flex-shrink: 0;
   margin-top: 12px;
-  padding: 0 10px 0 18px;
+  padding: 0 24px 0 19px;
+}
+
+.feedback {
+  flex: 1;
+  min-height: 16px;
+  color: var(--dsw-alias-state-error-primary, #d92d20);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
 }

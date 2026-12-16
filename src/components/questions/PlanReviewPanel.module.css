@@ -38,11 +38,13 @@
   font-weight: 500;
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dsw-alias-state-warn-primary);
+.feedback {
+  flex: 1;
+  min-height: 16px;
+  color: var(--dsw-alias-state-error-primary, #d92d20);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
 }
 
 .body {
