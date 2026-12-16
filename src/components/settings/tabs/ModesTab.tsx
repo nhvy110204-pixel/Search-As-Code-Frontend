@@ -37,6 +37,7 @@ function modeFallbackDescription(mode: PreferenceMode): string | undefined {
   return undefined
 }
 
+
 export function ModesTab() {
   const { preferences, loading, error, reload } = useUserPreferences()
   const modes = preferences?.modes ?? []
@@ -56,10 +57,9 @@ export function ModesTab() {
         </SettingNotice>
       )}
 
-      <SettingSection
-        title="Chế độ"
-        description="Mode là luồng xử lý chính của cả lượt trả lời; lệnh (/explain, /cite…) là thao tác nhanh của một lượt ngay trong ô chat. Đổi mode là đổi luồng, dùng lệnh là đổi cách trả lời của lượt đó — hai thứ khác nhau, xem tab Lệnh để bật/tắt lệnh."
-      >
+      {/* The mode-vs-command explanation lives in the modal's corner help
+          tooltip; only the cross-tab pointer is kept here. */}
+      <SettingSection description="Bật/tắt lệnh ở tab Lệnh.">
         {loading && !preferences && <SettingNotice>Đang tải danh sách chế độ…</SettingNotice>}
         {!preferences && !loading && (
           <SettingNotice>

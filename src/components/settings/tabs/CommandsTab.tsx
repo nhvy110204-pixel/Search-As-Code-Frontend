@@ -5,11 +5,12 @@ import {
   IconBrowseOutline16,
   IconChecklistOutline14,
   IconCodeOutline16,
+  IconGlobeOutline14,
   IconInspectOutline12,
   IconListPenOutline16,
   IconSearchOutline16,
+  IconSettingsOutline16,
   IconSparkle16,
-  SelectDropdown,
 } from '@/components/ui'
 import { useChatStore } from '@/store/useChatStore'
 import type { CitationMode, PreferenceCommand } from '@/services/api'
@@ -28,8 +29,8 @@ const BETA_COMMAND_REASON = 'Beta — chưa có lệnh này'
 const COMMAND_ICONS: Record<string, ReactNode> = {
   goal: <IconSparkle16 size={18} />,
   plan: <IconListPenOutline16 size={18} />,
-  browser: <IconSearchOutline16 size={18} />,
-  debug: <IconInspectOutline12 size={18} />,
+  browser: <IconGlobeOutline14 size={18} />,
+  debug: <IconSettingsOutline16 size={18} />,
   explain: <IconBrowseOutline16 size={18} />,
   compare: <IconBranchOutline16 size={18} />,
   find: <IconSearchOutline16 size={18} />,
@@ -54,7 +55,10 @@ export function CommandsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
 
   // `/cite` is not a registry command (Slice F): it travels through
-  // citation_mode, so it gets its own row below instead of a toggle row.
+  // citation_mode, so it gets its own toggle row below. The switch is
+  // binary by design (same pill toggle as the command rows above): on
+  // writes an explicit "verified", off writes an explicit "off" — there is
+  // no passthrough to the server default.
   const commands = useMemo(
     () => (preferences?.commands ?? []).filter((c) => c.id !== 'cite'),
     [preferences],
@@ -78,8 +82,7 @@ export function CommandsTab() {
     }
   }
 
-  const saveCitationDefault = async (value: string) => {
-    const next: CitationMode | null = value === '' ? null : (value as CitationMode)
+  const saveCitationDefault = async (next: CitationMode) => {
     setSavingCitationDefault(true)
     setSaveError(null)
     try {
@@ -92,7 +95,10 @@ export function CommandsTab() {
   }
 
   return (
-    <div>
+    // paddingBottom: bottom clearance so the last row (/cite) sits clear of
+    // the modal's rounded bottom corner and the corner help button (pinned
+    // bottom-right) at full scroll. Mirrors ToolsTab's root padding.
+    <div style={{ paddingBottom: 40 }}>
       {error && (
         <SettingNotice
           tone="error"
@@ -109,10 +115,9 @@ export function CommandsTab() {
         <SettingNotice tone="error">Không lưu được thay đổi: {saveError}</SettingNotice>
       )}
 
-      <SettingSection
-        title="Lệnh slash"
-        description="Lệnh là thao tác nhanh trong một lượt chat (gõ / ở ô nhập). Tắt một lệnh ở đây thì lệnh đó khóa trong popup và máy chủ cũng từ chối khi gửi."
-      >
+      {/* The slash-command explanation lives in the corner help tooltip;
+          only the server-side rejection detail is kept here. */}
+      <SettingSection description="Máy chủ cũng từ chối lệnh đã tắt khi gửi.">
         {loading && !preferences && <SettingNotice>Đang tải danh sách lệnh…</SettingNotice>}
         {!preferences && !loading && (
           <SettingNotice>
@@ -154,29 +159,18 @@ export function CommandsTab() {
         )}
       </SettingSection>
 
-      <SettingSection
-        title="/cite — mặc định kiểm chứng trích dẫn"
-        description="Chọn /cite trong popup slash để bật kiểm chứng cho phiên hiện tại, hoặc gõ /cite đầu tin nhắn để bật riêng lượt đó. Chọn mặc định dưới đây chỉ đặt trạng thái khởi tạo; bật/tắt trong lúc chat vẫn thắng cho phiên đang mở."
-      >
+      {/* The /cite popup-vs-typed explanation lives in the corner help
+          tooltip; only the initial-state precedence detail is kept here. */}
+      <SettingSection description="Mặc định này chỉ đặt trạng thái khởi tạo; bật/tắt trong lúc chat vẫn thắng cho phiên đang mở.">
         {preferences && (
           <SettingsCard style={{ padding: 0, overflow: 'hidden' }}>
             <SettingToggleRow
               icon={<IconInspectOutline12 size={18} />}
               name="/cite"
-              description="Bật/kiểm chứng trích dẫn — để trống là theo mặc định của máy chủ."
-              trailing={
-                <SelectDropdown
-                  ariaLabel="Mặc định kiểm chứng trích dẫn"
-                  value={preferences.citation_mode_default ?? ''}
-                  disabled={savingCitationDefault}
-                  options={[
-                    { value: '', label: 'Theo mặc định máy chủ' },
-                    { value: 'off', label: 'Tắt' },
-                    { value: 'verified', label: 'Bật' },
-                  ]}
-                  onChange={(value) => void saveCitationDefault(value)}
-                />
-              }
+              description="Bật/kiểm chứng trích dẫn cho mọi lượt chat mặc định."
+              checked={preferences.citation_mode_default === 'verified'}
+              busy={savingCitationDefault}
+              onToggle={(next) => void saveCitationDefault(next ? 'verified' : 'off')}
             />
           </SettingsCard>
         )}

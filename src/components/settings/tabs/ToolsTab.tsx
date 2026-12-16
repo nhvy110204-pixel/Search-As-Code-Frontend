@@ -1,12 +1,22 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   Button,
+  IconBranchOutline16,
+  IconBrowseOutline16,
+  IconCheckOutline16,
+  IconChecklistOutline14,
   IconCloseOutline16,
   IconCodeOutline16,
   IconDataOutline16,
+  IconDownloadOutline16,
+  IconEyeOutline16,
   IconFolderOpen16,
+  IconFolderOpenOutline16,
   IconGlobeOutline14,
+  IconListPenOutline16,
+  IconPinFill12,
   IconSearchOutline16,
+  IconSkillOutline16,
   IconSparkle16,
   SlidingSegmentedControl,
 } from '@/components/ui'
@@ -25,13 +35,31 @@ import css from './ToolsTab.module.css'
 
 type FilterTab = 'available' | 'connected'
 
-/** Client icon per tool id; the backend catalog carries no icons. */
+/**
+ * Client icon per tool id; the backend catalog carries no icons. One
+ * distinct design-system icon per tool (no shared family glyphs); unknown
+ * future tools fall back to the sparkle.
+ */
+const TOOL_ICONS: Record<string, ReactNode> = {
+  'retrieval.query': <IconDataOutline16 size={18} />,
+  'retrieval.fanout': <IconBranchOutline16 size={18} />,
+  'document.outline': <IconListPenOutline16 size={18} />,
+  'document.summaries': <IconSparkle16 size={18} />,
+  'document.list': <IconFolderOpenOutline16 size={18} />,
+  'document.read': <IconEyeOutline16 size={18} />,
+  'facets.check': <IconCheckOutline16 size={18} />,
+  'spill.read': <IconDownloadOutline16 size={18} />,
+  'sandbox.exec': <IconCodeOutline16 size={18} />,
+  'skill.list': <IconSkillOutline16 size={18} />,
+  'skill.read': <IconBrowseOutline16 size={18} />,
+  'memory.remember': <IconPinFill12 size={18} />,
+  'todo.write': <IconChecklistOutline14 size={18} />,
+  'web.search': <IconSearchOutline16 size={18} />,
+  'web.fetch': <IconGlobeOutline14 size={18} />,
+}
+
 function toolIcon(tool: PreferenceTool): ReactNode {
-  const haystack = `${tool.id} ${tool.name}`.toLowerCase()
-  if (/web|search|browse|fetch|url/.test(haystack)) return <IconGlobeOutline14 size={18} />
-  if (/code|sandbox|exec|python|terminal|script/.test(haystack)) return <IconCodeOutline16 size={18} />
-  if (/qdrant|vector|data|database|document|chunk|retriev/.test(haystack)) return <IconDataOutline16 size={18} />
-  return <IconSparkle16 size={18} />
+  return TOOL_ICONS[tool.id] ?? <IconSparkle16 size={18} />
 }
 
 export function ToolsTab() {
@@ -136,10 +164,8 @@ export function ToolsTab() {
         <SettingNotice tone="error">Không lưu được thay đổi: {saveError}</SettingNotice>
       )}
 
-      <SettingSection
-        title="Công cụ"
-        description="Bật/tắt được lưu trên máy chủ và áp dụng cho các lượt trò chuyện sau. Công cụ chưa sẵn sàng sẽ bị khóa kèm lý do."
-      >
+      {/* Storage/application/locking details live in the corner help tooltip. */}
+      <SettingSection>
         {loading && !preferences && <SettingNotice>Đang tải danh sách công cụ…</SettingNotice>}
         {!preferences && !loading && (
           <SettingNotice>

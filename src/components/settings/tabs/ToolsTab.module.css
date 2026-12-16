@@ -2,6 +2,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* Bottom clearance: at full scroll the last rows (MCP preview) must sit
+     clear of the modal's rounded bottom corner and the corner help button
+     (bottom 16px + 28px tall) pinned over the content's bottom-right. */
+  padding-bottom: 40px;
 }
 
 .searchBar {

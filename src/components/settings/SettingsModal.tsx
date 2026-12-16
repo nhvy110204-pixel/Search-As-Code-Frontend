@@ -4,7 +4,6 @@ import clsx from 'clsx'
 import {
   IconSettingsOutline16,
   IconKeyOutline16,
-  IconAgentPresetOutline16,
   IconPersonalizationOutline16,
   IconChecklistOutline14,
   IconThinkOutline16,
@@ -17,7 +16,6 @@ import { useSettingsStore } from '@/store/useSettingsStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { GeneralTab } from './tabs/GeneralTab'
 import { ApiKeysTab } from './tabs/ApiKeysTab'
-import { PresetsTab } from './tabs/PresetsTab'
 import { ToolsTab } from './tabs/ToolsTab'
 import { CommandsTab } from './tabs/CommandsTab'
 import { ModesTab } from './tabs/ModesTab'
@@ -44,7 +42,6 @@ const TAB_HELP_TEXTS: Record<string, string> = {
 const TABS: TabDef[] = [
   { id: 'general', label: 'Chung & Giao diện', icon: <IconSettingsOutline16 size={16} /> },
   { id: 'api-keys', label: 'API Keys', icon: <IconKeyOutline16 size={16} /> },
-  { id: 'presets', label: 'Chế độ Agent', icon: <IconAgentPresetOutline16 size={16} /> },
   { id: 'tools', label: 'Công cụ & Tích hợp', icon: <IconPersonalizationOutline16 size={16} /> },
   { id: 'commands', label: 'Lệnh', icon: <IconChecklistOutline14 size={16} /> },
   { id: 'modes', label: 'Chế độ', icon: <IconThinkOutline16 size={16} /> },
@@ -173,7 +170,6 @@ export function SettingsModal() {
           <div key={activeSettingsTab} className={css.tabContent}>
             {activeSettingsTab === 'general' && <GeneralTab />}
             {activeSettingsTab === 'api-keys' && <ApiKeysTab />}
-            {activeSettingsTab === 'presets' && <PresetsTab />}
             {activeSettingsTab === 'tools' && <ToolsTab />}
             {activeSettingsTab === 'commands' && <CommandsTab />}
             {activeSettingsTab === 'modes' && <ModesTab />}
