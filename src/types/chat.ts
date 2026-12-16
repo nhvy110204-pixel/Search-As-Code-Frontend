@@ -81,6 +81,31 @@ export interface ChatMessage {
   stats?: MessageStats
 }
 
+/** A turn paused for the user (plan review / ask_user), Lát J.
+    The run keeps its state and this SSE connection open; the answer is
+    delivered on POST /chat/interactions/{id}/answer. */
+export type PendingInteraction =
+  | {
+      kind: 'plan_review'
+      interactionId: string
+      question: string
+      planContent: string
+      runId: string
+    }
+  | {
+      kind: 'question'
+      interactionId: string
+      question: string
+      options: string[]
+      context?: string
+      runId: string
+    }
+
+export interface InteractionAnswerRequest {
+  answer: string
+  decision?: 'approved' | 'rejected'
+}
+
 export interface WorkspaceFolder {
   id: string
   name: string

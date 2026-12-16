@@ -15,7 +15,6 @@ import { InputBar } from './InputBar'
 import { ModeLabel } from './ModeLabel'
 import { QuestionComposer } from '@/components/questions/QuestionComposer'
 import { PlanReviewPanel } from '@/components/questions/PlanReviewPanel'
-import { ApprovalPanel } from './ApprovalPanel'
 import { ImageLightbox } from '@/components/attachment/ImageLightbox'
 import { AddWorkspaceModal } from '@/components/layout/AddWorkspaceModal'
 import { HeaderSettingsPopover } from '@/components/layout/HeaderSettingsPopover'
@@ -35,6 +34,11 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
     stopStreaming,
     setMessageFeedback,
   } = useChatStore()
+  // Lát J: a turn paused for this user (plan review / ask_user). The
+  // takeover replaces the composer until the answer is delivered.
+  const pendingInteraction = useChatStore((state) => state.pendingInteraction)
+  const interactionError = useChatStore((state) => state.interactionError)
+  const answerInteraction = useChatStore((state) => state.answerInteraction)
   const { getActiveProject } = useProjectStore()
   const { navigateToProjectDetail } = useViewStore()
 
@@ -42,11 +46,6 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [isAddWsOpen, setIsAddWsOpen] = useState(false)
-
-  // Interactive takeover mock states
-  const [pendingQuestions, setPendingQuestions] = useState<any[] | null>(null)
-  const [pendingPlan, setPendingPlan] = useState<string | null>(null)
-  const [pendingApproval, setPendingApproval] = useState<{ reason: string; command?: string } | null>(null)
 
   const userPreferences = useChatStore((state) => state.userPreferences)
   const selectedModeId = useChatStore((state) => state.selectedModeId)
@@ -91,14 +90,6 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
     a.download = `session-${activeSession.id}-${Date.now()}.json`
     a.click()
     URL.revokeObjectURL(url)
-  }
-
-  const handleQuestionSubmit = (answers: Record<string, string | string[]>) => {
-    const formatted = Object.entries(answers)
-      .map(([k, v]) => `- ${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-      .join('\n')
-    sendMessage(`Câu trả lời của tôi:\n${formatted}`)
-    setPendingQuestions(null)
   }
 
   const { isAuthenticated, openLoginModal } = useAuthStore()
@@ -237,37 +228,47 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
             </div>
 
             <div className={css.composerSeat}>
-              {pendingQuestions ? (
-                <QuestionComposer
-                  questions={pendingQuestions}
-                  onSubmit={handleQuestionSubmit}
-                  onSkip={() => setPendingQuestions(null)}
-                />
-              ) : pendingPlan ? (
-                <PlanReviewPanel
-                  planContent={pendingPlan}
-                  onApprove={() => {
-                    sendMessage('Tôi đồng ý phê duyệt kế hoạch này. Hãy tiến hành thực hiện.')
-                    setPendingPlan(null)
-                  }}
-                  onReject={() => {
-                    sendMessage('Tôi từ chối kế hoạch này. Hãy điều chỉnh lại.')
-                    setPendingPlan(null)
-                  }}
-                />
-              ) : pendingApproval ? (
-                <ApprovalPanel
-                  reason={pendingApproval.reason}
-                  command={pendingApproval.command}
-                  onAllow={() => {
-                    sendMessage('Đã cho phép thực thi lệnh.')
-                    setPendingApproval(null)
-                  }}
-                  onReject={() => {
-                    sendMessage('Đã từ chối thực thi lệnh.')
-                    setPendingApproval(null)
-                  }}
-                />
+              {pendingInteraction ? (
+                pendingInteraction.kind === 'plan_review' ? (
+                  <>
+                    <PlanReviewPanel
+                      planContent={pendingInteraction.planContent}
+                      onApprove={() => answerInteraction('', 'approved')}
+                      onReject={() => answerInteraction('', 'rejected')}
+                    />
+                    {interactionError && (
+                      <div className={css.interactionError} role="alert">
+                        {interactionError}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <QuestionComposer
+                      questions={[
+                        {
+                          id: pendingInteraction.interactionId,
+                          question: pendingInteraction.question,
+                          options:
+                            pendingInteraction.options.length > 0
+                              ? pendingInteraction.options.map((label) => ({ label }))
+                              : undefined,
+                        },
+                      ]}
+                      onSubmit={(answers) => {
+                        const value = answers[pendingInteraction.interactionId]
+                        const text = Array.isArray(value) ? value.join(', ') : String(value || '')
+                        answerInteraction(text)
+                      }}
+                      onSkip={() => answerInteraction('Bỏ qua câu hỏi này.')}
+                    />
+                    {interactionError && (
+                      <div className={css.interactionError} role="alert">
+                        {interactionError}
+                      </div>
+                    )}
+                  </>
+                )
               ) : (
                 <InputBar
                   isStreaming={isStreaming}

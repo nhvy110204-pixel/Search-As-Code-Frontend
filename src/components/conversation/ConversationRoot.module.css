@@ -381,6 +381,19 @@
   );
 }
 
+/* Lát J: failure while delivering an answer to a paused turn. The turn is
+ * still waiting server-side, so the takeover panel stays and retryable. */
+.interactionError {
+  flex: none;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: color-mix(in srgb, var(--dsw-alias-status-danger, #d92d20) 12%, transparent);
+  color: var(--dsw-alias-status-danger, #d92d20);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .mobileMenuButton {
   display: inline-flex;
   align-items: center;

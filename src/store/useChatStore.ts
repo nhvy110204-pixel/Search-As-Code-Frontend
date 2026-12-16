@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats } from '@/types/chat'
+import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats, PendingInteraction } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
-import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, fetchUserPreferences, updateUserPreferences as updateUserPreferencesApi, type ChatLimitCode, type CitationMode, type ChatCommandId, type UserPreferences, type UserPreferencesUpdate } from '@/services/api'
+import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, fetchUserPreferences, updateUserPreferences as updateUserPreferencesApi, answerChatInteraction, type ChatLimitCode, type CitationMode, type ChatCommandId, type UserPreferences, type UserPreferencesUpdate } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
 import { useProjectStore } from './useProjectStore'
 import { useLlmKeysStore } from './useLlmKeysStore'
@@ -53,6 +53,12 @@ interface ChatStore {
   /** True once the user flips /cite themselves in this session; a later
       preferences load must never overwrite that choice. */
   citationVerifiedTouched: boolean
+  /** Lát J: the running turn paused for this user (plan review / ask_user).
+      Non-null means the composer is replaced by the takeover panel until the
+      answer is delivered or the turn settles. */
+  pendingInteraction: PendingInteraction | null
+  /** Last failure while answering a pending interaction (retryable). */
+  interactionError: string | null
 
   // Actions
   fetchSessionsForProject: (projectId: string) => Promise<void>
@@ -70,6 +76,10 @@ interface ChatStore {
   setSelectedModel: (modelId: string, effort?: string) => void
   dismissLimitNotice: () => void
   setMode: (modeId: string) => void
+  /** Lát J: answer the pending interaction and let the paused turn continue. */
+  answerInteraction: (answer: string, decision?: 'approved' | 'rejected') => Promise<void>
+  clearPendingInteraction: () => void
+  setInteractionError: (message: string | null) => void
   setCitationVerified: (v: boolean) => void
   loadUserPreferences: () => Promise<UserPreferences>
   updateUserPreferences: (patch: UserPreferencesUpdate) => Promise<UserPreferences>
@@ -152,6 +162,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
     disabledCommandIds: [],
     citationPreferenceApplied: false,
     citationVerifiedTouched: false,
+    pendingInteraction: null,
+    interactionError: null,
 
     getActiveSession: () => {
       const { sessions, activeSessionId } = get()
@@ -232,13 +244,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
         return {
           sessions: nextSessions,
           activeSessionId: newId,
+          // A takeover panel belongs to the turn that opened it.
+          pendingInteraction: null,
+          interactionError: null,
         }
       })
       return newId
     },
 
     selectSession: async (sessionId: string) => {
-      set({ activeSessionId: sessionId })
+      set({ activeSessionId: sessionId, pendingInteraction: null, interactionError: null })
 
       const active = get().sessions.find((s) => s.id === sessionId)
       // The mode is a session property: switching sessions restores the
@@ -423,6 +438,33 @@ export const useChatStore = create<ChatStore>((set, get) => {
       })
     },
 
+    clearPendingInteraction: () => set({ pendingInteraction: null, interactionError: null }),
+
+    setInteractionError: (message: string | null) => set({ interactionError: message }),
+
+    answerInteraction: async (answer: string, decision?: 'approved' | 'rejected') => {
+      const pending = get().pendingInteraction
+      if (!pending) return
+      try {
+        await answerChatInteraction(pending.interactionId, {
+          answer: answer.trim(),
+          ...(decision ? { decision } : {}),
+        })
+        // Optimistic clear: the panel is a one-shot control; the run resumes
+        // behind it on the same SSE stream.
+        set({ pendingInteraction: null, interactionError: null })
+      } catch (error) {
+        // A failed answer leaves the turn waiting server-side: keep the
+        // panel open so the user can send it again.
+        set({
+          interactionError:
+            error instanceof Error
+              ? error.message
+              : 'Không gửi được câu trả lời cho hệ thống',
+        })
+      }
+    },
+
     setCitationVerified: (v: boolean) => {
       // A user flip in this session wins over any later preferences load.
       set({ citationVerified: v, citationVerifiedTouched: true })
@@ -495,7 +537,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (abortController) {
         abortController.abort()
       }
-      set({ isStreaming: false, abortController: null })
+      // Stopping a turn also dismisses its takeover panel: the paused run
+      // is cancelled server-side, so the panel has nobody to answer to.
+      set({
+        isStreaming: false,
+        abortController: null,
+        pendingInteraction: null,
+        interactionError: null,
+      })
     },
 
     sendMessage: async (content: string, attachments?: AttachmentFile[]) => {
@@ -949,15 +998,37 @@ export const useChatStore = create<ChatStore>((set, get) => {
               return { sessions: nextSessions }
             })
           },
+          // Lát J: a paused turn. The composer seat hands over to the
+          // takeover panel (plan review / ask_user) while the SSE stream
+          // stays open.
+          onInteraction: (interaction) => {
+            set({ pendingInteraction: interaction, interactionError: null })
+          },
+          onInteractionEnd: (interactionId, status) => {
+            set((state) => ({
+              pendingInteraction:
+                state.pendingInteraction?.interactionId === interactionId
+                  ? null
+                  : state.pendingInteraction,
+              interactionError:
+                state.pendingInteraction?.interactionId === interactionId
+                  ? null
+                  : state.interactionError,
+            }))
+          },
           onDone: (stats, citations, finalContent, metadata) => {
             if (isAborted) return
             cancelReveal()
             flushPendingContent()
             finalizeDone(stats, citations, finalContent, metadata)
+            // The turn is over: any takeover panel left open has nobody to
+            // answer to (the run settled it or died on its own).
+            set({ pendingInteraction: null, interactionError: null })
           },
           onError: (err) => {
             cancelReveal()
             flushPendingContent()
+            set({ pendingInteraction: null, interactionError: null })
             const limitNotice = getLimitNotice(err)
             if (limitNotice) {
               const code = (err as { code?: ChatLimitCode }).code

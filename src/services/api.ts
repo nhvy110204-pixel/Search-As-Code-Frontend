@@ -6,7 +6,9 @@ import type {
   BackendChatSessionListResponse,
   BackendChatMessage,
   CitationSource,
-  MessageStats
+  MessageStats,
+  InteractionAnswerRequest,
+  PendingInteraction
 } from '@/types/chat'
 import type { UserProfile, TokenResponse, LoginCredentials, RegisterData, UserUpdateRequest } from '@/types/auth'
 import type {
@@ -41,6 +43,10 @@ export interface StreamCallbacks {
   onStepUpdate?: (step: ToolStep) => void
   onCitation?: (citation: CitationSource) => void
   onProducedFiles?: (files: ProducedFile[]) => void
+  /** Lát J: the turn paused for the user (plan review / ask_user). */
+  onInteraction?: (interaction: PendingInteraction) => void
+  /** Lát J: a pending interaction settled (user stopped / timeout). */
+  onInteractionEnd?: (interactionId: string, status: string) => void
   onDone?: (stats?: MessageStats, citations?: CitationSource[], finalContent?: string, metadata?: { isFallback?: boolean; executionMode?: string; isReplay?: boolean }) => void
   onError?: (error: Error) => void
 }
@@ -1115,6 +1121,25 @@ export async function fetchChatCommands(): Promise<ChatCommandsResponse> {
 }
 
 /**
+ * Lát J: answer a turn that paused for the user (plan review / ask_user).
+ * The run is still alive on the same SSE connection - this is the only way
+ * it continues, nothing is re-run.
+ */
+export async function answerChatInteraction(
+  interactionId: string,
+  payload: InteractionAnswerRequest,
+): Promise<void> {
+  const response = await fetchWithAuth(`/chat/interactions/${interactionId}/answer`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(extractApiErrorMessage(errorData, 'Không thể gửi câu trả lời cho hệ thống'))
+  }
+}
+
+/**
  * User preferences (Slice H): the backend is the source of truth for which
  * tools/commands the user disabled, which entries are currently available
  * (readiness gate), and the default citation mode. `enabled` is the
@@ -1446,6 +1471,38 @@ export async function streamChatMessage(
         if (eventName === 'agent.produced_files' || data.produced_files) {
           const files = data.files || data.produced_files || []
           callbacks.onProducedFiles?.(files)
+          return
+        }
+
+        // 6b. Lát J: the turn paused for the user (plan review / ask_user).
+        // The SSE connection stays open while the takeover panel is up;
+        // the answer is delivered on POST /chat/interactions/{id}/answer.
+        if (eventName === 'plan.review' || eventName === 'agent.question') {
+          const interactionId = typeof data.interaction_id === 'string' ? data.interaction_id : ''
+          const status = typeof data.status === 'string' ? data.status : ''
+          if (status && status !== 'pending') {
+            if (interactionId) callbacks.onInteractionEnd?.(interactionId, status)
+            return
+          }
+          if (!interactionId) return
+          if (eventName === 'plan.review') {
+            callbacks.onInteraction?.({
+              kind: 'plan_review',
+              interactionId,
+              question: String(data.question || ''),
+              planContent: String(data.plan_content || ''),
+              runId: String(data.run_id || ''),
+            })
+          } else {
+            callbacks.onInteraction?.({
+              kind: 'question',
+              interactionId,
+              question: String(data.question || ''),
+              options: Array.isArray(data.options) ? data.options.map((o: any) => String(o)) : [],
+              context: data.context ? String(data.context) : undefined,
+              runId: String(data.run_id || ''),
+            })
+          }
           return
         }
 
