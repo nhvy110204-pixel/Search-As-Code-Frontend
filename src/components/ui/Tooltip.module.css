@@ -7,12 +7,17 @@
 
 .bubble {
   position: fixed;
-  z-index: 100;
+  /* Portaled to <body>, so this stacks against modal overlays at the root
+     (z-index 1000) rather than inside their stacking context; 1200 sits
+     with the other portaled layers (toasts/menus/help tip at 1100). */
+  z-index: 1200;
   /* Fixed-position shrink-to-fit measures only the space from `left` to the
      viewport edge, so anchors near the right edge would wrap early;
-     max-content sizes by the label alone, capped at half the viewport. */
+     max-content sizes by the label alone, capped so the bubble alone can
+     never widen the page's scrollable overflow. An inline maxWidth prop
+     replaces this only through its own min() viewport clamp. */
   width: max-content;
-  max-width: 50vw;
+  max-width: min(300px, calc(100vw - 24px));
   padding: 3px 7px;
   border-radius: 8px;
   background: var(--dsw-alias-tooltip-bg);
@@ -28,6 +33,10 @@
 
 .bubble[data-side='right'] {
   transform: translateY(-50%);
+}
+
+.bubble[data-side='left'] {
+  transform: translate(-100%, -50%);
 }
 
 .bubble[data-side='bottom'] {

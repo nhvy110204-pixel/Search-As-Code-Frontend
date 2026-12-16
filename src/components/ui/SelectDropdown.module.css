@@ -19,7 +19,8 @@
   min-width: 0;
   max-width: 240px;
   height: 28px;
-  padding: 0 6px 0 10px;
+  /* Same trigger inset as ModelSelect's trigger in the same tool row. */
+  padding: 0 4px 0 8px;
   border: none;
   border-radius: 24px;
   outline: none;
@@ -93,22 +94,30 @@
 .chevron {
   flex: 0 0 auto;
   color: var(--dsw-alias-label-caption);
-  transition: transform 140ms ease;
+  transition: transform 120ms ease;
 }
 
 .chevronOpen {
   transform: rotate(180deg);
 }
 
-/* 2. Menu Popover (Matching ModelSelect Figma 496:26454) */
+/* 2. Menu Popover — metrics mirror the design-system Menu card (the surface
+   behind ModelSelect in the InputBar: figma MenuDropdown 122:9481): 4px
+   inset padding, r12, inverted hairline, shadow-lv3, 218px card width, and
+   the same viewport-height cap with internal scroll. Rendered through a
+   portal on document.body and positioned fixed from the trigger rect (see
+   SelectDropdown.tsx), so no ancestor's overflow or stacking context can
+   clip it. z-index sits with the other body portals (above the settings
+   modal at 1000). No open animation, matching Menu's instant open. */
 .menu {
-  position: absolute;
-  z-index: 50;
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-width: 220px;
-  max-width: min(340px, calc(100vw - 32px));
-  max-height: min(320px, calc(100vh - 96px));
+  min-width: 218px;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 24px);
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--dsw-alias-border-inverted);
@@ -116,63 +125,74 @@
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-shadow-lv3);
   color: var(--dsw-alias-label-primary);
-  animation: fadeIn 0.12s ease-out;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.placementTop {
-  bottom: calc(100% + 6px);
-  left: 0;
-}
-
-.placementTopEnd {
-  bottom: calc(100% + 6px);
-  right: 0;
-}
-
-.placementBottom {
-  top: calc(100% + 6px);
-  left: 0;
-}
-
-.placementBottomEnd {
-  top: calc(100% + 6px);
-  right: 0;
-}
-
+/* Width comes from the inline fixedPos style (the trigger's width); the
+   class stays as the marker that a caller asked for full-width sizing. */
 .menuFullWidth {
-  width: 100%;
+  width: auto;
 }
 
-/* 3. Option Item */
+/* Small variant (Menu .smallList, the variant behind ModelSelect in the
+   InputBar tool row): 200px card, r10, 3px inset, 13/20 type, 36px rows,
+   14px icon slot. Applied to pill-variant dropdowns, whose triggers live in
+   the same dense tool rows; form-variant dropdowns keep the standard Menu
+   metrics above. */
+.menuSmall {
+  min-width: 200px;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.menuSmall .option {
+  min-height: 36px;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.menuSmall .itemIcon {
+  width: 14px;
+  height: 14px;
+}
+
+/* 3. Option Item — Menu cell metrics (figma .Menu_cell): min-h 40, r10,
+   pad 8/10, 14/22 regular primary, gap 8 between icon / label / check. */
 .option {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: 40px;
+  padding: 8px 10px;
   border: none;
   border-radius: 10px;
   outline: none;
   background: transparent;
   color: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
   text-align: left;
   cursor: pointer;
   transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+/* Leading icon slot (Menu .itemIcon): fixed 16px box so labels align across
+   rows with and without icons. */
+.itemIcon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-primary);
 }
 
 .option:hover:not(:disabled),
@@ -196,12 +216,10 @@
   min-width: 0;
 }
 
+/* Label type comes from the Menu cell (.option); only truncation is local. */
 .optionLabel {
   overflow: hidden;
   color: inherit;
-  font-size: 13.5px;
-  line-height: 20px;
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -210,14 +228,14 @@
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Trailing selection marker (Menu .check): the 16px check icon sits directly
+   in the row flow, no fixed slot. */
 .check {
-  display: grid;
-  place-items: center;
-  flex: 0 0 18px;
+  flex: none;
   color: var(--dsw-alias-label-primary);
 }
