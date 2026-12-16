@@ -53,6 +53,14 @@
   font-weight: 500;
 }
 
+.context {
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
 .footerActions {
   display: flex;
   align-items: center;

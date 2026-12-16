@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutline16, IconChevronLeftOutline14, IconChevronRightOutline14
+  Button, IconCheckOutline16, IconChevronLeftOutline14, IconChevronRightOutline14,
+  IconEditOutline16
 } from '@/components/ui'
 import css from './QuestionComposer.module.css'
 
@@ -14,6 +15,7 @@ export interface QuestionOption {
 export interface QuestionItem {
   id: string
   question: string
+  context?: string
   options?: QuestionOption[]
   isMultiSelect?: boolean
 }
@@ -38,6 +40,11 @@ export function QuestionComposer({
 
   const isMulti = !!currentQ.isMultiSelect
   const currentAnswer = answers[currentQ.id] || (isMulti ? [] : '')
+  // Nothing selected and nothing typed: the (single or last) submit
+  // action stays disabled instead of sending a silently empty answer.
+  const hasAnswer = Array.isArray(currentAnswer)
+    ? currentAnswer.length > 0
+    : String(currentAnswer).trim().length > 0
 
   const handleSelectOption = (label: string) => {
     if (isMulti) {
@@ -82,6 +89,7 @@ export function QuestionComposer({
           <div className={css.headingBlock}>
             <div className={css.eyebrow}>CÂU HỎI TỪ ASSISTANT</div>
             <h3 className={css.title}>{currentQ.question}</h3>
+            {currentQ.context && <div className={css.context}>{currentQ.context}</div>}
           </div>
 
           {questions.length > 1 && (
@@ -148,7 +156,9 @@ export function QuestionComposer({
 
             {/* Custom Write-in Row */}
             <div className={clsx(css.customRow, customDraft && css.customRowActive)}>
-              <div className={css.number}>✍️</div>
+              <div className={css.number}>
+                <IconEditOutline16 size={12} />
+              </div>
               <input
                 className={css.customInput}
                 placeholder="Hoặc nhập câu trả lời khác của bạn..."
@@ -171,6 +181,7 @@ export function QuestionComposer({
           <div className={css.footerActions}>
             <Button
               variant="primary"
+              disabled={!hasAnswer}
               onClick={handleNext}
             >
               {currentIndex === questions.length - 1 ? 'Gửi câu trả lời' : 'Tiếp theo'}

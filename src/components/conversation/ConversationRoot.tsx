@@ -249,6 +249,7 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                         {
                           id: pendingInteraction.interactionId,
                           question: pendingInteraction.question,
+                          context: pendingInteraction.context,
                           options:
                             pendingInteraction.options.length > 0
                               ? pendingInteraction.options.map((label) => ({ label }))
