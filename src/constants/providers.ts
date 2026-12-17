@@ -4,6 +4,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
   google: 'Google Gemini',
   deepseek: 'DeepSeek',
+  nvidia: 'NVIDIA NIM',
 }
 
 export function providerLabel(provider: string): string {

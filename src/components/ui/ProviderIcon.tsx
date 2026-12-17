@@ -2,6 +2,7 @@ import openAIIcon from '@/assets/provider-icons/openai.svg'
 import anthropicIcon from '@/assets/provider-icons/anthropic.svg'
 import geminiIcon from '@/assets/provider-icons/google-gemini.svg'
 import deepSeekIcon from '@/assets/provider-icons/deepseek.svg'
+import nvidiaIcon from '@/assets/provider-icons/nvidia.svg'
 import qwenIcon from '@/assets/provider-icons/qwen.svg'
 import xaiIcon from '@/assets/provider-icons/xai.svg'
 import css from './ProviderIcon.module.css'
@@ -15,6 +16,7 @@ const PROVIDER_ICONS: Array<{ aliases: string[]; src: string; wide?: boolean; mo
   { aliases: ['anthropic', 'claude'], src: anthropicIcon },
   { aliases: ['google', 'gemini'], src: geminiIcon, wide: true },
   { aliases: ['deepseek'], src: deepSeekIcon },
+  { aliases: ['nvidia'], src: nvidiaIcon },
   { aliases: ['qwen'], src: qwenIcon },
   { aliases: ['xai', 'grok'], src: xaiIcon, monochrome: true },
   { aliases: ['openai', 'gpt'], src: openAIIcon, monochrome: true },
