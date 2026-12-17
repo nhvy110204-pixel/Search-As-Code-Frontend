@@ -240,7 +240,12 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
             </div>
 
             <div className={css.composerSeat}>
-              {pendingInteraction ? (
+              {/* The takeover floats ABOVE the composer (reference approval
+                  card): the InputBar stays mounted below it - showing its
+                  Stop affordance while the turn is paused - instead of
+                  being replaced. Both cards share the composer measure
+                  and clearance, so the stack has identical edges. */}
+              {pendingInteraction && (
                 pendingInteraction.kind === 'plan_review' ? (
                   <PlanReviewPanel
                     planContent={pendingInteraction.planContent}
@@ -332,13 +337,12 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                     }}
                   />
                 )
-              ) : (
-                <InputBar
-                  isStreaming={isStreaming}
-                  onSendMessage={sendMessage}
-                  onStopStreaming={stopStreaming}
-                />
               )}
+              <InputBar
+                isStreaming={isStreaming}
+                onSendMessage={sendMessage}
+                onStopStreaming={stopStreaming}
+              />
             </div>
           </>
         )}

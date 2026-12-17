@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } fro
 import clsx from 'clsx'
 import {
   Button, Tooltip, IconCheckOutline16, IconChevronDownOutline14, IconChevronLeftOutline14,
-  IconChevronRightOutline14, IconChevronUpOutline14, IconEditOutline16
+  IconChevronRightOutline14, IconChevronUpOutline14, IconSparkle16
 } from '@/components/ui'
-import { AssistantMarkdown } from '@/components/chat/AssistantMarkdown'
 import css from './QuestionComposer.module.css'
 
 export interface QuestionOption {
@@ -16,9 +15,9 @@ export interface QuestionOption {
 export interface QuestionItem {
   id: string
   question: string
-  /** Supporting detail rendered as markdown under the question (the model's
-      ``context``); kept out of the answer value. Mirrors the harness
-      ``detail`` field of an AskUserQuestionItem. */
+  /** Supporting detail kept for protocol compatibility; the panel layout
+      follows the reference approval card (title + options), so the detail
+      line is not rendered. */
   context?: string
   options?: QuestionOption[]
   isMultiSelect?: boolean
@@ -32,20 +31,17 @@ export interface QuestionComposerProps {
   busy?: boolean
   /** Delivery failure shown in the footer feedback slot (role=status). */
   feedback?: string | null
-  /** Epoch ms when the wait expires; drives the header countdown. */
+  /** Epoch ms when the wait expires. Accepted for protocol symmetry with
+      the plan panel; not rendered (countdown removed by design). */
   expiresAt?: number | null
-}
-
-function formatRemaining(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return minutes > 0 ? `${minutes}:${String(seconds).padStart(2, '0')}` : `${seconds}s`
 }
 
 /**
  * Split the conventional recommendation suffix without changing the answer
  * value (harness ``parseRecommendedLabel``): ``"Ngắn gọn (recommended)"``
- * displays as "Ngắn gọn" with a badge, but submits the original label.
+ * displays as "Ngắn gọn" with a marker, but submits the original label.
+ * The suffix alternatives are written with unicode escapes so the source
+ * stays ASCII-safe.
  */
 export function parseRecommendedLabel(label: string): { label: string; recommended: boolean } {
   const suffix = /\s*(?:\((?:recommended|\u0111\u1ec1 xu\u1ea5t|khu\u00ean d\u00f9ng|\u63a8\u8350)\)|\uFF08(?:recommended|\u0111\u1ec1 xu\u1ea5t|khu\u00ean d\u00f9ng|\u63a8\u8350)\uFF09)\s*$/i
@@ -72,15 +68,16 @@ interface AnswerFieldProps {
   placeholder: string
   disabled: boolean
   autoFocus?: boolean
+  onFocus?: () => void
   onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
 }
 
 /**
- * Auto-growing free-text answer (harness AnswerField): a textarea over a
- * hidden mirror that owns the height, so a long answer soft-wraps and
- * Shift+Enter breaks a line. Mirror and textarea MUST share font,
- * line-height, padding and wrapping rules or the heights diverge.
+ * Auto-growing free-text answer: a textarea over a hidden mirror that owns
+ * the height, so a long answer soft-wraps and Shift+Enter breaks a line.
+ * Mirror and textarea MUST share font, line-height, padding and wrapping
+ * rules or the heights diverge.
  */
 function AnswerField(props: AnswerFieldProps) {
   return (
@@ -93,6 +90,7 @@ function AnswerField(props: AnswerFieldProps) {
         disabled={props.disabled}
         rows={1}
         placeholder={props.placeholder}
+        onFocus={props.onFocus}
         onChange={props.onChange}
         onKeyDown={props.onKeyDown}
       />
@@ -106,7 +104,6 @@ export function QuestionComposer({
   onSkip,
   busy = false,
   feedback = null,
-  expiresAt = null,
 }: QuestionComposerProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string | string[]>>(() => {
@@ -121,54 +118,42 @@ export function QuestionComposer({
   })
   const [customDraft, setCustomDraft] = useState('')
   const [minimized, setMinimized] = useState(false)
-  // Long-copy clamp state (harness title/description preview): measured
-  // overflow decides whether the expand toggle exists at all.
-  const [titleExpanded, setTitleExpanded] = useState(false)
-  const [titleOverflow, setTitleOverflow] = useState(false)
-  const titleRef = useRef<HTMLHeadingElement | null>(null)
-  const [expandedDescriptions, setExpandedDescriptions] = useState<ReadonlySet<number>>(new Set())
-  const [overflowDescriptions, setOverflowDescriptions] = useState<ReadonlySet<number>>(new Set())
-  const descriptionRefs = useRef(new Map<number, HTMLElement | null>())
-  const [now, setNow] = useState(() => Date.now())
+  // Latest choose handler for the global number-key listener.
+  const chooseRef = useRef<(label: string) => void>(() => {})
 
+  // Number keys pick options (the reference card shows circled numbers);
+  // never while typing in the free-text field or with modifiers held.
   useEffect(() => {
-    setTitleExpanded(false)
-    setExpandedDescriptions(new Set())
-  }, [currentIndex])
-
-  useEffect(() => {
-    if (titleExpanded) return
-    const el = titleRef.current
-    if (el) setTitleOverflow(el.scrollHeight > el.clientHeight + 1)
-  }, [questions, currentIndex, titleExpanded, minimized])
-
-  useEffect(() => {
-    const overflowing = new Set<number>()
-    descriptionRefs.current.forEach((el, idx) => {
-      if (el && el.scrollHeight > el.clientHeight + 1) overflowing.add(idx)
-    })
-    setOverflowDescriptions(overflowing)
-  }, [questions, currentIndex, minimized])
-
-  useEffect(() => {
-    if (!expiresAt) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(timer)
-  }, [expiresAt])
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (busy || minimized || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLInputElement ||
+        target?.isContentEditable
+      ) {
+        return
+      }
+      if (!/^[1-9]$/.test(event.key)) return
+      const idx = Number(event.key) - 1
+      const option = questions[currentIndex]?.options?.[idx]
+      if (!option) return
+      event.preventDefault()
+      chooseRef.current(option.label)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, minimized, questions, currentIndex])
 
   const currentQ = questions[currentIndex]
   if (!currentQ) return null
-
-  const remainingSeconds =
-    expiresAt != null ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : null
 
   const locked = busy
   const isMulti = !!currentQ.isMultiSelect
   const currentAnswer = answers[currentQ.id] || (isMulti ? [] : '')
   const hasOptions = (currentQ.options?.length ?? 0) > 0
   // Nothing selected and nothing typed: the primary action stays disabled
-  // instead of sending a silently empty answer (harness ``answered``).
+  // instead of sending a silently empty answer.
   const hasAnswer = Array.isArray(currentAnswer)
     ? currentAnswer.length > 0
     : String(currentAnswer).trim().length > 0
@@ -183,16 +168,17 @@ export function QuestionComposer({
     } else {
       setAnswers((prev) => ({ ...prev, [currentQ.id]: label }))
       setCustomDraft('')
-      // Single-select advances to the next question (harness ``choose``).
+      // Single-select advances to the next question.
       if (currentIndex < questions.length - 1) {
         setCurrentIndex((prev) => prev + 1)
         setCustomDraft('')
       }
     }
   }
+  chooseRef.current = handleSelectOption
 
   const handleOptionKeyDown = (label: string, event: KeyboardEvent<HTMLButtonElement>) => {
-    // Enter on an option answers with it immediately (harness behaviour).
+    // Enter on an option answers with it immediately.
     if (event.key !== 'Enter') return
     event.preventDefault()
     const nextAnswers = {
@@ -215,6 +201,14 @@ export function QuestionComposer({
     }
   }
 
+  // Clicking into the free-text row lifts the option selection (one
+  // selection at a time): the previously chosen row loses its filled tone
+  // immediately, before anything is typed.
+  const handleCustomFocus = () => {
+    if (isMulti || !currentAnswer) return
+    setAnswers((prev) => ({ ...prev, [currentQ.id]: '' }))
+  }
+
   const handleNext = () => {
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((prev) => prev + 1)
@@ -231,32 +225,58 @@ export function QuestionComposer({
     }
   }
 
-  // Enter continues the flow, Shift+Enter breaks a line (harness).
+  // Enter continues the flow, Shift+Enter breaks a line.
   const handleCustomKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || isComposing(event)) return
     event.preventDefault()
     if (hasAnswer && !locked) handleNext()
   }
 
-  const detail = currentQ.context?.trim()
+  // Skip/Submit live on the free-text row itself (reference card layout);
+  // the footer only carries pager/feedback, plus these actions when the
+  // question has no options (block field) to host them.
+  const footerActions = (
+    <div className={css.footerActions}>
+      {onSkip && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={css.skipButton}
+          disabled={locked}
+          onClick={onSkip}
+        >
+          Bỏ qua
+        </Button>
+      )}
+      <Button
+        variant="primary"
+        size="sm"
+        className={css.submitButton}
+        disabled={locked || !hasAnswer}
+        onClick={handleNext}
+      >
+        {locked
+          ? 'Đang gửi...'
+          : currentIndex === questions.length - 1
+            ? 'Gửi câu trả lời'
+            : 'Tiếp theo'}
+      </Button>
+    </div>
+  )
 
   return (
     <div className={css.frame}>
-      <section className={clsx(css.card, minimized && css.cardMinimized)} aria-label={currentQ.question}>
+      <section
+        className={clsx(css.card, minimized && css.cardMinimized)}
+        aria-label={currentQ.question}
+        aria-busy={locked}
+      >
         <header className={css.header}>
-          <div className={css.headingBlock}>
-            <div className={css.eyebrow}>CÂU HỎI TỪ ASSISTANT</div>
-            {minimized && <h3 className={css.title}>{currentQ.question}</h3>}
-          </div>
+          <span className={css.headerIcon} aria-hidden="true">
+            <IconSparkle16 size={16} />
+          </span>
+          <h2 className={css.title}>{currentQ.question}</h2>
           <div className={css.headerActions}>
-            {remainingSeconds != null && (
-              <span
-                className={clsx(css.waitStatus, remainingSeconds <= 60 && css.waitStatusUrgent)}
-                role="status"
-              >
-                {remainingSeconds > 0 ? `Còn ${formatRemaining(remainingSeconds)}` : 'Hết thời gian chờ'}
-              </span>
-            )}
             <Tooltip label={minimized ? 'Mở rộng' : 'Thu gọn'} delayMs={300}>
               <button
                 type="button"
@@ -275,39 +295,6 @@ export function QuestionComposer({
         {!minimized && (
           <>
             <div className={css.body}>
-              <div className={css.questionTitle}>
-                <h2
-                  ref={titleRef}
-                  className={clsx(
-                    css.title,
-                    !titleExpanded && css.titlePreview,
-                    titleExpanded && css.titleExpanded,
-                  )}
-                >
-                  {currentQ.question}
-                </h2>
-                {(titleOverflow || titleExpanded) && (
-                  <div className={css.copyToggleRow}>
-                    <Tooltip label={titleExpanded ? 'Thu gọn' : 'Mở rộng'} delayMs={300}>
-                      <button
-                        type="button"
-                        className={css.iconButton}
-                        aria-expanded={titleExpanded}
-                        aria-label={titleExpanded ? 'Thu gọn câu hỏi' : 'Mở rộng câu hỏi'}
-                        onClick={() => setTitleExpanded((open) => !open)}
-                      >
-                        {titleExpanded ? <IconChevronUpOutline14 size={16} /> : <IconChevronDownOutline14 size={16} />}
-                      </button>
-                    </Tooltip>
-                  </div>
-                )}
-              </div>
-              {detail && (
-                <div className={css.detail}>
-                  <AssistantMarkdown content={detail} />
-                </div>
-              )}
-
               <div className={css.options} role={isMulti ? 'group' : 'radiogroup'}>
                 {currentQ.options?.map((opt, idx) => {
                   const display = parseRecommendedLabel(opt.label)
@@ -330,10 +317,12 @@ export function QuestionComposer({
                     >
                       {isMulti ? (
                         <span className={clsx(css.checkbox, isSelected && css.checkboxChecked)} aria-hidden="true">
-                          {isSelected && <IconCheckOutline16 size={10} />}
+                          {isSelected && <IconCheckOutline16 size={12} />}
                         </span>
                       ) : (
-                        <span className={css.number}>{idx + 1}</span>
+                        <span className={css.number} aria-hidden="true">
+                          {idx + 1}
+                        </span>
                       )}
 
                       <span className={css.optionCopy}>
@@ -342,57 +331,18 @@ export function QuestionComposer({
                           {recommended && <span className={css.badge}>Gợi ý</span>}
                         </span>
                         {opt.description && (
-                          <>
-                            <span
-                              ref={(el) => { descriptionRefs.current.set(idx, el) }}
-                              className={clsx(
-                                css.description,
-                                !expandedDescriptions.has(idx) && css.descriptionPreview,
-                                expandedDescriptions.has(idx) && css.descriptionExpanded,
-                              )}
-                            >
-                              {opt.description}
-                            </span>
-                            {(overflowDescriptions.has(idx) || expandedDescriptions.has(idx)) && (
-                              <Tooltip label={expandedDescriptions.has(idx) ? 'Thu gọn' : 'Mở rộng'} delayMs={300}>
-                                <button
-                                  type="button"
-                                  className={css.iconButton}
-                                  aria-expanded={expandedDescriptions.has(idx)}
-                                  aria-label={expandedDescriptions.has(idx) ? 'Thu gọn mô tả' : 'Mở rộng mô tả'}
-                                  onClick={() => setExpandedDescriptions((prev) => {
-                                    const next = new Set(prev)
-                                    if (next.has(idx)) next.delete(idx)
-                                    else next.add(idx)
-                                    return next
-                                  })}
-                                >
-                                  {expandedDescriptions.has(idx)
-                                    ? <IconChevronUpOutline14 size={14} />
-                                    : <IconChevronDownOutline14 size={14} />}
-                                </button>
-                              </Tooltip>
-                            )}
-                          </>
+                          <span className={css.description}>{opt.description}</span>
                         )}
                       </span>
-                      {/* SelectDropdown trailing check: selected = check, no fill change */}
-                      {!isMulti && isSelected && (
-                        <IconCheckOutline16 size={16} className={css.check} aria-hidden="true" />
-                      )}
                     </button>
                   )
                 })}
 
-                {/* Custom answer: an option-shaped row when options exist
-                    (harness inline variant), the framed block when they don't. */}
+                {/* Custom answer: an option-shaped row when options exist,
+                    the framed block when they don't. */}
                 {hasOptions ? (
                   <div
-                    className={clsx(
-                      css.customRow,
-                      customDraft && css.customRowActive,
-                      !isMulti && !Array.isArray(currentAnswer) && currentAnswer && css.customRowYielded,
-                    )}
+                    className={clsx(css.customRow, customDraft && css.customRowActive)}
                   >
                     {isMulti ? (
                       <span className={clsx(css.checkbox, customDraft && css.checkboxChecked)} aria-hidden="true">
@@ -400,7 +350,7 @@ export function QuestionComposer({
                       </span>
                     ) : (
                       <span className={css.number} aria-hidden="true">
-                        <IconEditOutline16 size={12} />
+                        {(currentQ.options?.length ?? 0) + 1}
                       </span>
                     )}
                     <AnswerField
@@ -408,9 +358,11 @@ export function QuestionComposer({
                       value={customDraft}
                       disabled={locked}
                       placeholder="Hoặc nhập câu trả lời khác của bạn..."
+                      onFocus={handleCustomFocus}
                       onChange={(event) => handleCustomChange(event.target.value)}
                       onKeyDown={handleCustomKeyDown}
                     />
+                    {footerActions}
                   </div>
                 ) : (
                   <AnswerField
@@ -419,6 +371,7 @@ export function QuestionComposer({
                     value={customDraft}
                     disabled={locked}
                     placeholder="Nhập câu trả lời của bạn..."
+                    onFocus={handleCustomFocus}
                     onChange={(event) => handleCustomChange(event.target.value)}
                     onKeyDown={handleCustomKeyDown}
                   />
@@ -426,57 +379,45 @@ export function QuestionComposer({
               </div>
             </div>
 
+            {(questions.length > 1 || feedback || !hasOptions) && (
             <footer className={css.footer}>
-              <div className={css.pager}>
-                <button
-                  type="button"
-                  className={css.iconButton}
-                  disabled={currentIndex === 0 || locked}
-                  onClick={handlePrev}
-                  aria-label="Câu trước"
-                >
-                  <IconChevronLeftOutline14 size={16} />
-                </button>
-                <span className={css.progress}>
-                  {currentIndex + 1} / {questions.length}
-                </span>
-                <button
-                  type="button"
-                  className={css.iconButton}
-                  disabled={currentIndex === questions.length - 1 || locked}
-                  onClick={() => {
-                    setCurrentIndex((prev) => prev + 1)
-                    setCustomDraft('')
-                  }}
-                  aria-label="Câu tiếp theo"
-                >
-                  <IconChevronRightOutline14 size={16} />
-                </button>
-              </div>
+              {/* A one-question ask has nothing to page through: no dead chrome. */}
+              {questions.length > 1 && (
+                <div className={css.pager}>
+                  <button
+                    type="button"
+                    className={css.iconButton}
+                    disabled={currentIndex === 0 || locked}
+                    onClick={handlePrev}
+                    aria-label="Câu trước"
+                  >
+                    <IconChevronLeftOutline14 size={16} />
+                  </button>
+                  <span className={css.progress}>
+                    {currentIndex + 1} / {questions.length}
+                  </span>
+                  <button
+                    type="button"
+                    className={css.iconButton}
+                    disabled={currentIndex === questions.length - 1 || locked}
+                    onClick={() => {
+                      setCurrentIndex((prev) => prev + 1)
+                      setCustomDraft('')
+                    }}
+                    aria-label="Câu tiếp theo"
+                  >
+                    <IconChevronRightOutline14 size={16} />
+                  </button>
+                </div>
+              )}
 
               <div className={css.feedback} role="status">
                 {feedback}
               </div>
 
-              <div className={css.footerActions}>
-                {onSkip && (
-                  <Button variant="outline" disabled={locked} onClick={onSkip}>
-                    Bỏ qua (Skip)
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  disabled={locked || !hasAnswer}
-                  onClick={handleNext}
-                >
-                  {locked
-                    ? 'Đang gửi...'
-                    : currentIndex === questions.length - 1
-                      ? 'Gửi câu trả lời'
-                      : 'Tiếp theo'}
-                </Button>
-              </div>
+              {!hasOptions && footerActions}
             </footer>
+            )}
           </>
         )}
       </section>

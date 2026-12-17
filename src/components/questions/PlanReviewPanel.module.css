@@ -1,7 +1,9 @@
 .frame {
   display: flex;
   justify-content: center;
-  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;
+  /* Same inline padding as InputBar .root so the card edges line up
+     exactly when the seat swaps composer ⇄ plan panel. */
+  padding: 6px var(--dsh-composer-side-clearance) 10px;
 }
 
 .card {
@@ -9,7 +11,7 @@
   overflow: hidden;
   flex-direction: column;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
+  max-width: var(--dsh-composer-card-max-width);
   max-height: min(60vh, 520px);
   border: 1px solid var(--dsw-alias-state-warn-secondary);
   border-radius: 20px;
