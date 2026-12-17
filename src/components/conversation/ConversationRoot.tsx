@@ -42,10 +42,11 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
   // Harness ``busy``: while an answer is in flight the takeover surface
   // freezes; a failed delivery re-enables it with the error in its footer.
   const [interactionBusy, setInteractionBusy] = useState(false)
+  const settleQuestionCard = useChatStore((state) => state.settleQuestionCard)
   const submitInteraction = async (answer: string, decision?: 'approved' | 'rejected') => {
     setInteractionBusy(true)
     try {
-      await answerInteraction(answer, decision)
+      return await answerInteraction(answer, decision)
     } finally {
       setInteractionBusy(false)
     }
@@ -245,30 +246,90 @@ export function ConversationRoot({ onOpenMobileSidebar, isMobile = false }: Conv
                     planContent={pendingInteraction.planContent}
                     busy={interactionBusy}
                     feedback={interactionError}
-                    onApprove={() => { void submitInteraction('', 'approved') }}
-                    onReject={() => { void submitInteraction('', 'rejected') }}
+                    expiresAt={pendingInteraction.expiresAt ?? null}
+                    onApprove={() => {
+                      const target = pendingInteraction
+                      void submitInteraction('', 'approved').then((ok) => {
+                        if (ok) {
+                          settleQuestionCard(
+                            {
+                              kind: 'plan_review',
+                              items: [],
+                              planContent: target.planContent,
+                              decision: 'approved',
+                            },
+                            target.assistantMessageId,
+                          )
+                        }
+                      })
+                    }}
+                    onReject={() => {
+                      const target = pendingInteraction
+                      void submitInteraction('', 'rejected').then((ok) => {
+                        if (ok) {
+                          settleQuestionCard(
+                            {
+                              kind: 'plan_review',
+                              items: [],
+                              planContent: target.planContent,
+                              decision: 'rejected',
+                            },
+                            target.assistantMessageId,
+                          )
+                        }
+                      })
+                    }}
                   />
                 ) : (
                   <QuestionComposer
                     busy={interactionBusy}
                     feedback={interactionError}
-                    questions={[
-                      {
-                        id: pendingInteraction.interactionId,
-                        question: pendingInteraction.question,
-                        context: pendingInteraction.context,
-                        options:
-                          pendingInteraction.options.length > 0
-                            ? pendingInteraction.options
-                            : undefined,
-                      },
-                    ]}
+                    expiresAt={pendingInteraction.expiresAt ?? null}
+                    questions={pendingInteraction.questions.map((q, idx) => ({
+                      id: `${pendingInteraction.interactionId}-${idx}`,
+                      question: q.question,
+                      context: q.context,
+                      options: q.options.length > 0 ? q.options : undefined,
+                    }))}
                     onSubmit={(answers) => {
-                      const value = answers[pendingInteraction.interactionId]
-                      const text = Array.isArray(value) ? value.join(', ') : String(value || '')
-                      void submitInteraction(text)
+                      const batch = pendingInteraction.questions
+                      const perQuestion = batch.map((q, idx) => {
+                        const value = answers[`${pendingInteraction.interactionId}-${idx}`]
+                        const text = Array.isArray(value) ? value.join(', ') : String(value || '')
+                        return { question: q.question, answer: text.trim(), skipped: !text.trim() }
+                      })
+                      const text =
+                        batch.length > 1
+                          ? perQuestion.map((item) => `${item.question} -> ${item.answer || '(bỏ qua)'}`).join('\n')
+                          : (perQuestion[0]?.answer ?? '')
+                      const target = pendingInteraction
+                      void submitInteraction(text).then((ok) => {
+                        if (ok) {
+                          settleQuestionCard(
+                            { kind: 'question', items: perQuestion },
+                            target.assistantMessageId,
+                          )
+                        }
+                      })
                     }}
-                    onSkip={() => { void submitInteraction('Bỏ qua câu hỏi này.') }}
+                    onSkip={() => {
+                      const target = pendingInteraction
+                      void submitInteraction('Bỏ qua câu hỏi này.').then((ok) => {
+                        if (ok) {
+                          settleQuestionCard(
+                            {
+                              kind: 'question',
+                              items: target.questions.map((q) => ({
+                                question: q.question,
+                                answer: '',
+                                skipped: true,
+                              })),
+                            },
+                            target.assistantMessageId,
+                          )
+                        }
+                      })
+                    }}
                   />
                 )
               ) : (

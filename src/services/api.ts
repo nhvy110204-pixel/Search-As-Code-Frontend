@@ -1485,6 +1485,21 @@ export async function streamChatMessage(
             return
           }
           if (!interactionId) return
+          const parseOptions = (raw: any) =>
+            Array.isArray(raw)
+              ? raw.map((o: any) =>
+                  typeof o === 'string'
+                    ? { label: o }
+                    : {
+                        label: String(o?.label || ''),
+                        ...(o?.description ? { description: String(o.description) } : {}),
+                      },
+                ).filter((o: { label: string }) => o.label)
+              : []
+          const expiresAt =
+            typeof data.expires_at === 'number' && data.expires_at > 0
+              ? Math.round(data.expires_at * 1000)
+              : undefined
           if (eventName === 'plan.review') {
             callbacks.onInteraction?.({
               kind: 'plan_review',
@@ -1492,24 +1507,43 @@ export async function streamChatMessage(
               question: String(data.question || ''),
               planContent: String(data.plan_content || ''),
               runId: String(data.run_id || ''),
+              expiresAt,
             })
           } else {
+            const parseQuestions = (raw: any) =>
+              Array.isArray(raw)
+                ? raw.map((item: any) => ({
+                    question: String(
+                      typeof item === 'string' ? item : item?.question || '',
+                    ),
+                    options: parseOptions(typeof item === 'string' ? [] : item?.options),
+                    context:
+                      typeof item === 'object' && item?.context
+                        ? String(item.context)
+                        : undefined,
+                  })).filter((item: { question: string }) => item.question)
+                : []
+            const batch = parseQuestions(data.questions)
+            const singleOptions = parseOptions(data.options)
+            const singleContext = data.context ? String(data.context) : undefined
             callbacks.onInteraction?.({
               kind: 'question',
               interactionId,
-              question: String(data.question || ''),
-              options: Array.isArray(data.options)
-                ? data.options.map((o: any) =>
-                    typeof o === 'string'
-                      ? { label: o }
-                      : {
-                          label: String(o?.label || ''),
-                          ...(o?.description ? { description: String(o.description) } : {}),
-                        },
-                  ).filter((o: { label: string }) => o.label)
-                : [],
-              context: data.context ? String(data.context) : undefined,
+              question: String(data.question || batch[0]?.question || ''),
+              options: singleOptions.length > 0 ? singleOptions : (batch[0]?.options ?? []),
+              context: singleContext ?? batch[0]?.context,
+              questions:
+                batch.length > 0
+                  ? batch
+                  : [
+                      {
+                        question: String(data.question || ''),
+                        options: singleOptions,
+                        context: singleContext,
+                      },
+                    ].filter((item) => item.question),
               runId: String(data.run_id || ''),
+              expiresAt,
             })
           }
           return

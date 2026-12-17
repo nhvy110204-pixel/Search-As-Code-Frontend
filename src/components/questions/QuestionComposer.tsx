@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
   Button, Tooltip, IconCheckOutline16, IconChevronDownOutline14, IconChevronLeftOutline14,
@@ -32,6 +32,14 @@ export interface QuestionComposerProps {
   busy?: boolean
   /** Delivery failure shown in the footer feedback slot (role=status). */
   feedback?: string | null
+  /** Epoch ms when the wait expires; drives the header countdown. */
+  expiresAt?: number | null
+}
+
+function formatRemaining(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return minutes > 0 ? `${minutes}:${String(seconds).padStart(2, '0')}` : `${seconds}s`
 }
 
 /**
@@ -98,6 +106,7 @@ export function QuestionComposer({
   onSkip,
   busy = false,
   feedback = null,
+  expiresAt = null,
 }: QuestionComposerProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string | string[]>>(() => {
@@ -112,9 +121,47 @@ export function QuestionComposer({
   })
   const [customDraft, setCustomDraft] = useState('')
   const [minimized, setMinimized] = useState(false)
+  // Long-copy clamp state (harness title/description preview): measured
+  // overflow decides whether the expand toggle exists at all.
+  const [titleExpanded, setTitleExpanded] = useState(false)
+  const [titleOverflow, setTitleOverflow] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement | null>(null)
+  const [expandedDescriptions, setExpandedDescriptions] = useState<ReadonlySet<number>>(new Set())
+  const [overflowDescriptions, setOverflowDescriptions] = useState<ReadonlySet<number>>(new Set())
+  const descriptionRefs = useRef(new Map<number, HTMLElement | null>())
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    setTitleExpanded(false)
+    setExpandedDescriptions(new Set())
+  }, [currentIndex])
+
+  useEffect(() => {
+    if (titleExpanded) return
+    const el = titleRef.current
+    if (el) setTitleOverflow(el.scrollHeight > el.clientHeight + 1)
+  }, [questions, currentIndex, titleExpanded, minimized])
+
+  useEffect(() => {
+    const overflowing = new Set<number>()
+    descriptionRefs.current.forEach((el, idx) => {
+      if (el && el.scrollHeight > el.clientHeight + 1) overflowing.add(idx)
+    })
+    setOverflowDescriptions(overflowing)
+  }, [questions, currentIndex, minimized])
+
+  useEffect(() => {
+    if (!expiresAt) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [expiresAt])
 
   const currentQ = questions[currentIndex]
   if (!currentQ) return null
+
+  const remainingSeconds =
+    expiresAt != null ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : null
 
   const locked = busy
   const isMulti = !!currentQ.isMultiSelect
@@ -202,6 +249,14 @@ export function QuestionComposer({
             {minimized && <h3 className={css.title}>{currentQ.question}</h3>}
           </div>
           <div className={css.headerActions}>
+            {remainingSeconds != null && (
+              <span
+                className={clsx(css.waitStatus, remainingSeconds <= 60 && css.waitStatusUrgent)}
+                role="status"
+              >
+                {remainingSeconds > 0 ? `Còn ${formatRemaining(remainingSeconds)}` : 'Hết thời gian chờ'}
+              </span>
+            )}
             <Tooltip label={minimized ? 'Mở rộng' : 'Thu gọn'} delayMs={300}>
               <button
                 type="button"
@@ -221,7 +276,31 @@ export function QuestionComposer({
           <>
             <div className={css.body}>
               <div className={css.questionTitle}>
-                <h2 className={css.title}>{currentQ.question}</h2>
+                <h2
+                  ref={titleRef}
+                  className={clsx(
+                    css.title,
+                    !titleExpanded && css.titlePreview,
+                    titleExpanded && css.titleExpanded,
+                  )}
+                >
+                  {currentQ.question}
+                </h2>
+                {(titleOverflow || titleExpanded) && (
+                  <div className={css.copyToggleRow}>
+                    <Tooltip label={titleExpanded ? 'Thu gọn' : 'Mở rộng'} delayMs={300}>
+                      <button
+                        type="button"
+                        className={css.iconButton}
+                        aria-expanded={titleExpanded}
+                        aria-label={titleExpanded ? 'Thu gọn câu hỏi' : 'Mở rộng câu hỏi'}
+                        onClick={() => setTitleExpanded((open) => !open)}
+                      >
+                        {titleExpanded ? <IconChevronUpOutline14 size={16} /> : <IconChevronDownOutline14 size={16} />}
+                      </button>
+                    </Tooltip>
+                  </div>
+                )}
               </div>
               {detail && (
                 <div className={css.detail}>
@@ -263,7 +342,38 @@ export function QuestionComposer({
                           {recommended && <span className={css.badge}>Gợi ý</span>}
                         </span>
                         {opt.description && (
-                          <span className={css.description}>{opt.description}</span>
+                          <>
+                            <span
+                              ref={(el) => { descriptionRefs.current.set(idx, el) }}
+                              className={clsx(
+                                css.description,
+                                !expandedDescriptions.has(idx) && css.descriptionPreview,
+                                expandedDescriptions.has(idx) && css.descriptionExpanded,
+                              )}
+                            >
+                              {opt.description}
+                            </span>
+                            {(overflowDescriptions.has(idx) || expandedDescriptions.has(idx)) && (
+                              <Tooltip label={expandedDescriptions.has(idx) ? 'Thu gọn' : 'Mở rộng'} delayMs={300}>
+                                <button
+                                  type="button"
+                                  className={css.iconButton}
+                                  aria-expanded={expandedDescriptions.has(idx)}
+                                  aria-label={expandedDescriptions.has(idx) ? 'Thu gọn mô tả' : 'Mở rộng mô tả'}
+                                  onClick={() => setExpandedDescriptions((prev) => {
+                                    const next = new Set(prev)
+                                    if (next.has(idx)) next.delete(idx)
+                                    else next.add(idx)
+                                    return next
+                                  })}
+                                >
+                                  {expandedDescriptions.has(idx)
+                                    ? <IconChevronUpOutline14 size={14} />
+                                    : <IconChevronDownOutline14 size={14} />}
+                                </button>
+                              </Tooltip>
+                            )}
+                          </>
                         )}
                       </span>
                     </button>

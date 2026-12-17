@@ -38,6 +38,69 @@
   font-weight: 500;
 }
 
+.previewActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.waitStatus {
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.waitStatusUrgent {
+  color: var(--dsw-alias-state-error-primary, #d92d20);
+  font-weight: 500;
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.iconButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.summaryTitle {
+  margin: 4px 0 6px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.summaryDescription {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.summaryHint {
+  margin: 10px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .feedback {
   flex: 1;
   min-height: 16px;

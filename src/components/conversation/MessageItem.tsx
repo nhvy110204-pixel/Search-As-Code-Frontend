@@ -13,6 +13,7 @@ import { MessageIconActions } from '@/components/chat/MessageIconActions'
 import { StatsLine } from '@/components/chat/StatsLine'
 import { DocumentPreviewModal } from '@/components/projects/DocumentPreviewModal'
 import { CitationEvidenceList } from './CitationEvidence'
+import { SettledQuestionCard } from '@/components/questions/SettledQuestionCard'
 import { useRightPanelStore } from '@/store/useRightPanelStore'
 import { useChatStore } from '@/store/useChatStore'
 import css from './MessageItem.module.css'
@@ -353,6 +354,9 @@ export function MessageItem({
       {message.steps && message.steps.length > 0 && (
         <StepsAccordion steps={message.steps} streaming={isStreamingTail} />
       )}
+
+      {/* 2b. Settled ask_user / plan-review record (harness AskQuestionCard) */}
+      {message.questionCard && <SettledQuestionCard card={message.questionCard} />}
 
       {/* 3. Assistant Markdown Content */}
       {message.isFallback && (

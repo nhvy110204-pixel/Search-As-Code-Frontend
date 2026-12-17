@@ -76,6 +76,50 @@
   margin: 5px 24px 0;
 }
 
+.waitStatus {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.waitStatusUrgent {
+  color: var(--dsw-alias-state-error-primary, #d92d20);
+  font-weight: 500;
+}
+
+.titlePreview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.titleExpanded {
+  display: block;
+  overflow: visible;
+}
+
+.copyToggleRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.description.descriptionPreview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.description.descriptionExpanded {
+  display: block;
+  overflow: visible;
+}
+
 .cardMinimized .title {
   display: -webkit-box;
   overflow: hidden;

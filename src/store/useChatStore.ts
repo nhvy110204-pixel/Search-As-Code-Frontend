@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats, PendingInteraction } from '@/types/chat'
+import type { ChatMessage, ChatSession, ModelOption, AttachmentFile, WorkspaceFolder, CitationSource, MessageStats, PendingInteraction, SettledQuestionCard } from '@/types/chat'
 import { PLATFORM_MODEL_ID } from '@/types/chat'
 import { streamChatMessage, chatSessionApi, chatMessageApi, getLimitNotice, fetchUserPreferences, updateUserPreferences as updateUserPreferencesApi, answerChatInteraction, type ChatLimitCode, type CitationMode, type ChatCommandId, type UserPreferences, type UserPreferencesUpdate } from '@/services/api'
 import { useAuthStore } from './useAuthStore'
@@ -76,8 +76,13 @@ interface ChatStore {
   setSelectedModel: (modelId: string, effort?: string) => void
   dismissLimitNotice: () => void
   setMode: (modeId: string) => void
-  /** Lát J: answer the pending interaction and let the paused turn continue. */
-  answerInteraction: (answer: string, decision?: 'approved' | 'rejected') => Promise<void>
+  /** Lát J: answer the pending interaction and let the paused turn continue.
+      Resolves true when the backend accepted the answer. */
+  answerInteraction: (answer: string, decision?: 'approved' | 'rejected') => Promise<boolean>
+  /** Attach the settled Q&A record to the pending interaction's message.
+      ``messageId`` defaults to the pending interaction's FE message; pass it
+      explicitly after a successful answer cleared the pending state. */
+  settleQuestionCard: (card: SettledQuestionCard, messageId?: string) => void
   clearPendingInteraction: () => void
   setInteractionError: (message: string | null) => void
   setCitationVerified: (v: boolean) => void
@@ -444,15 +449,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
     answerInteraction: async (answer: string, decision?: 'approved' | 'rejected') => {
       const pending = get().pendingInteraction
-      if (!pending) return
+      if (!pending) return false
       try {
         await answerChatInteraction(pending.interactionId, {
           answer: answer.trim(),
           ...(decision ? { decision } : {}),
         })
-        // Optimistic clear: the panel is a one-shot control; the run resumes
-        // behind it on the same SSE stream.
+        // The panel is a one-shot control; the run resumes behind it on the
+        // same SSE stream. Callers settle the transcript card from here.
         set({ pendingInteraction: null, interactionError: null })
+        return true
       } catch (error) {
         // A failed answer leaves the turn waiting server-side: keep the
         // panel open so the user can send it again.
@@ -462,7 +468,26 @@ export const useChatStore = create<ChatStore>((set, get) => {
               ? error.message
               : 'Không gửi được câu trả lời cho hệ thống',
         })
+        return false
       }
+    },
+
+    settleQuestionCard: (card: SettledQuestionCard, messageId?: string) => {
+      const targetId = messageId ?? get().pendingInteraction?.assistantMessageId
+      if (!targetId) return
+      set((state) => {
+        const nextSessions = state.sessions.map((session) => {
+          if (!session.messages.some((m) => m.id === targetId)) return session
+          return {
+            ...session,
+            messages: session.messages.map((m) =>
+              m.id === targetId ? { ...m, questionCard: card } : m,
+            ),
+          }
+        })
+        saveSessions(nextSessions)
+        return { sessions: nextSessions }
+      })
     },
 
     setCitationVerified: (v: boolean) => {
@@ -1002,9 +1027,37 @@ export const useChatStore = create<ChatStore>((set, get) => {
           // takeover panel (plan review / ask_user) while the SSE stream
           // stays open.
           onInteraction: (interaction) => {
-            set({ pendingInteraction: interaction, interactionError: null })
+            set({
+              pendingInteraction: { ...interaction, assistantMessageId: assistantMsgId },
+              interactionError: null,
+            })
           },
           onInteractionEnd: (interactionId, status) => {
+            const pendingNow = get().pendingInteraction
+            if (
+              pendingNow?.interactionId === interactionId &&
+              status === 'timeout'
+            ) {
+              // Settled by expiry: leave the read-only record in the
+              // transcript (skipped questions / undecided plan).
+              if (pendingNow.kind === 'question') {
+                get().settleQuestionCard({
+                  kind: 'question',
+                  items: pendingNow.questions.map((q) => ({
+                    question: q.question,
+                    answer: '',
+                    skipped: true,
+                  })),
+                })
+              } else {
+                get().settleQuestionCard({
+                  kind: 'plan_review',
+                  items: [],
+                  planContent: pendingNow.planContent,
+                  decision: 'timeout',
+                })
+              }
+            }
             set((state) => ({
               pendingInteraction:
                 state.pendingInteraction?.interactionId === interactionId
@@ -1021,13 +1074,50 @@ export const useChatStore = create<ChatStore>((set, get) => {
             cancelReveal()
             flushPendingContent()
             finalizeDone(stats, citations, finalContent, metadata)
-            // The turn is over: any takeover panel left open has nobody to
-            // answer to (the run settled it or died on its own).
+            // The turn is over: settle any still-open panel as unanswered
+            // (plan review timed out / stream ended) so the transcript
+            // keeps its record, then clear the takeover.
+            const pendingNow = get().pendingInteraction
+            if (pendingNow?.kind === 'plan_review') {
+              get().settleQuestionCard({
+                kind: 'plan_review',
+                items: [],
+                planContent: pendingNow.planContent,
+                decision: 'timeout',
+              })
+            } else if (pendingNow?.kind === 'question') {
+              get().settleQuestionCard({
+                kind: 'question',
+                items: pendingNow.questions.map((q) => ({
+                  question: q.question,
+                  answer: '',
+                  skipped: true,
+                })),
+              })
+            }
             set({ pendingInteraction: null, interactionError: null })
           },
           onError: (err) => {
             cancelReveal()
             flushPendingContent()
+            const pendingNow = get().pendingInteraction
+            if (pendingNow?.kind === 'plan_review') {
+              get().settleQuestionCard({
+                kind: 'plan_review',
+                items: [],
+                planContent: pendingNow.planContent,
+                decision: 'timeout',
+              })
+            } else if (pendingNow?.kind === 'question') {
+              get().settleQuestionCard({
+                kind: 'question',
+                items: pendingNow.questions.map((q) => ({
+                  question: q.question,
+                  answer: '',
+                  skipped: true,
+                })),
+              })
+            }
             set({ pendingInteraction: null, interactionError: null })
             const limitNotice = getLimitNotice(err)
             if (limitNotice) {

@@ -63,6 +63,23 @@ export interface CitationSource {
   snippet: string
 }
 
+/** One settled Q&A pair rendered back into the transcript (harness
+    AskQuestionCard / DeepTutor resolved card): the question as asked and
+    what the user answered (or that it was skipped). */
+export interface SettledQuestionItem {
+  question: string
+  answer: string
+  skipped?: boolean
+}
+
+/** Read-only record of a paused turn, attached to its assistant message. */
+export interface SettledQuestionCard {
+  kind: 'question' | 'plan_review'
+  items: SettledQuestionItem[]
+  planContent?: string
+  decision?: 'approved' | 'rejected' | 'timeout'
+}
+
 export interface ChatMessage {
   id: string
   backendMessageId?: string
@@ -79,6 +96,15 @@ export interface ChatMessage {
   feedback?: 'like' | 'dislike' | null
   timestamp: number
   stats?: MessageStats
+  /** Settled ask_user / plan-review record for this turn (transcript). */
+  questionCard?: SettledQuestionCard
+}
+
+/** One question of a batch ask (harness AskUserQuestionItem shape). */
+export interface PendingQuestionItem {
+  question: string
+  options: Array<{ label: string; description?: string }>
+  context?: string
 }
 
 /** A turn paused for the user (plan review / ask_user), Lát J.
@@ -91,6 +117,10 @@ export type PendingInteraction =
       question: string
       planContent: string
       runId: string
+      /** Epoch ms when the review wait expires (client countdown). */
+      expiresAt?: number
+      /** FE message this interaction belongs to (stamped by the store). */
+      assistantMessageId?: string
     }
   | {
       kind: 'question'
@@ -100,7 +130,14 @@ export type PendingInteraction =
           is the answer value, the description is context shown under it. */
       options: Array<{ label: string; description?: string }>
       context?: string
+      /** Full batch (DeepTutor/harness multi-question card); the legacy
+          single fields above mirror the first entry. */
+      questions: PendingQuestionItem[]
       runId: string
+      /** Epoch ms when the wait expires (client countdown). */
+      expiresAt?: number
+      /** FE message this interaction belongs to (stamped by the store). */
+      assistantMessageId?: string
     }
 
 export interface InteractionAnswerRequest {
