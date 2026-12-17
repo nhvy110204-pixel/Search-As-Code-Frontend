@@ -376,6 +376,10 @@ export function QuestionComposer({
                           </>
                         )}
                       </span>
+                      {/* SelectDropdown trailing check: selected = check, no fill change */}
+                      {!isMulti && isSelected && (
+                        <IconCheckOutline16 size={16} className={css.check} aria-hidden="true" />
+                      )}
                     </button>
                   )
                 })}
